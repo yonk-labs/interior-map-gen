@@ -258,7 +258,7 @@ A town era such as `era=cel` sets the art style as well, and wins over `art`.
 | Problem | Fix |
 |---|---|
 | "This page uses files from the town generator" | Put `houses` next to this folder and reload. On Windows, if it is already there, clone this project again with `git clone -c core.symlinks=true` |
-| "3D failed to load" | Open the page through a web server, not as a file. If it already is, choose the same art style again: a picture may have failed to download |
+| "3D failed to load" | Open the page through a web server, not as a file. If it already is, reload the page: a picture may have failed to download |
 | 3D is slow | Set Quality to Medium or Low, or use a smaller Size |
 | The same seed gives something else after an update | See [Seeds and updates](DEVELOPERS.md#seeds-and-updates). Keep the exported JSON for levels you want to keep |
 

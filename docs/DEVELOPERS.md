@@ -17,7 +17,7 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', si
 | `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave` | The seed picks, or `name` decides |
 | `name` | A type, such as `Smithy`. [All of them](GUIDE.md#eras-and-types) | The seed picks |
 | `era` | `medieval castle japan west victorian fifties seventies nineties modern future`, or a [town era](GUIDE.md#art-styles) such as `cel` | The seed picks |
-| `size` | `small medium large` | The seed picks |
+| `size` | `small medium large` | The seed picks. An American West jail is always small |
 | `seed` | A number, or any text such as a door's id | Always the same one. For a surprise, pass your own random number |
 | `level` | Floor, from 0 | 0 |
 | `art` | `realistic comic cel toon` | Realistic |
@@ -91,7 +91,7 @@ For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index
 | `indoors.label(col, row)` | Its name, such as `12,07` |
 | `indoors.pointed(event, element)` | Where the mouse points on the floor of the 3D view, as `[x, y]` in squares |
 
-The lists behind the menus: `indoors.KINDS`, `ERAS`, `SIZES`, `ARTS`, `NAMES` (types by place and era), `PIECES` (furniture, as `[width, height, class]`), `looks.SURFACES` and `looks.LAMPS`.
+The lists behind the menus: `indoors.KINDS`, `ERAS`, `SIZES`, `ARTS`, `NAMES` (types by place and era), `PIECES` (furniture, as `[width, depth, class]` in squares), `looks.SURFACES` and `looks.LAMPS`.
 
 In Node, `interior.js` gives you `interior` and the lists.
 
@@ -178,7 +178,7 @@ Every choice uses seeded dice, so adding or reordering one changes what old seed
 **The drawn styles**
 
 - Comic, cartoon and toon swap every photographed surface for one of 22 painted tiles, tinted to match.
-- The room is drawn twice, once for its colours and once for the direction each face points. A last pass finds the edges and draws the lines, or for toon the light along them.
+- The room is drawn into two pictures at once, one of its colours and one of the direction each face points. A last pass finds the edges and draws the lines, or for toon the light along them.
 - Only the drawing changes. Layout, camera and lamps are the same as in realistic.
 
 ## Tests

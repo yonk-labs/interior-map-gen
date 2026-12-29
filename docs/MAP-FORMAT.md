@@ -34,7 +34,7 @@ What `indoors.interior()` returns and **Export JSON** saves: one floor of one pl
 | `props` | Furniture: name, top left square, size, and which way it faces. See [Furniture](#furniture) |
 | `exits` | Ways off this floor: the way out and the stairs. See [Exits and stairs](#exits-and-stairs) |
 | `spots` | Where people and things belong. See [Rooms and spots](#rooms-and-spots) |
-| `start` | Where you arrive from outside |
+| `start` | Where you begin on this floor: just inside the way in, or beside the stairs on the other floors |
 | `spawns` | Four starting squares each for teams A and B |
 | `players` | Starting squares, player 1 first: 4, 8 or 16 by size. See [Player starts](#player-starts) |
 | `buildings` | Always empty; kept so town code can read the map |
