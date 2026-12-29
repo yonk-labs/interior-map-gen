@@ -67,6 +67,34 @@ function grid(map, shape) {
   draw();
 }
 
+// Player markers, 1 to 16: a pad on the start square and a numbered badge over it. The colours are the town's.
+const COLOURS = ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa', '#fb8c00', '#00acc1', '#ec407a', '#c0ca33', '#3949ab', '#00897b', '#f4511e', '#7cb342', '#d81b60', '#6d4c41', '#546e7a'];
+const badges = [];
+let marks;
+function badge(THREE, i) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), c = canvas.getContext('2d');
+  c.beginPath(); c.arc(64, 64, 58, 0, 7); c.fillStyle = COLOURS[i]; c.fill(); c.lineWidth = 8; c.strokeStyle = '#fff'; c.stroke();
+  c.font = 'bold 72px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 12; c.strokeStyle = '#000'; c.strokeText(i + 1, 64, 68); c.fillStyle = '#fff'; c.fillText(i + 1, 64, 68);
+  return { sign: new THREE.SpriteMaterial({ map: Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace }), toneMapped: false }), pad: new THREE.MeshBasicMaterial({ color: COLOURS[i], toneMapped: false }) };
+}
+// Shows the first n player starts of the level on screen; 0 hides them. Leaves the camera and the level alone.
+function players(map, n) {
+  const { THREE, scene, draw } = world;
+  if (marks) { scene.remove(marks); marks.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); marks = null; }
+  if (n) {
+    marks = Object.assign(new THREE.Group(), { name: 'players' });
+    const round = new THREE.CylinderGeometry(0.42, 0.42, 0.05, 24), above = world.controls.enabled; // from above the badges keep one size on screen and are never hidden; when walking they stand in the room
+    map.players.slice(0, n).forEach(([x, y], i) => {
+      const { sign, pad } = badges[i] ||= badge(THREE, i), disc = new THREE.Mesh(round, pad), top = new THREE.Sprite(sign);
+      disc.position.set(x + 0.5, 0.03, y + 0.5); top.position.set(x + 0.5, 1.5, y + 0.5); top.scale.setScalar(above ? 0.042 : 0.9);
+      if (sign.depthTest === above) Object.assign(sign, { depthTest: !above, sizeAttenuation: !above, needsUpdate: true });
+      marks.add(disc, top);
+    });
+    scene.add(marks);
+  }
+  draw();
+}
+
 // Where a mouse event points on the floor of the 3D view, in squares.
 function pointed(e, el) {
   const { THREE, camera } = world, r = el.getBoundingClientRect(), from = camera.position;
@@ -74,6 +102,6 @@ function pointed(e, el) {
   return ray.y < 0 ? [from.x - ray.x * from.y / ray.y, from.z - ray.z * from.y / ray.y] : null;
 }
 
-const api = { cells, cellAt, label, grid, pointed };
+const api = { cells, cellAt, label, grid, pointed, players, COLOURS };
 if (node) module.exports = api; else Object.assign(window.indoors, api);
 })();

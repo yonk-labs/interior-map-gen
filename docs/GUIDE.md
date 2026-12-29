@@ -40,6 +40,7 @@ Open `http://localhost:8091/`. To reach it from a phone on the same network, use
 | View | 3D, Map, Tactical | See below |
 | Quality | Auto, High, Medium, Low | See below |
 | Grid | Off, Squares, Hexes | Numbered cells |
+| Players | Off, 1 to 4, 8 or 16 | Numbered start points, on the maps and in 3D: up to 4 in a small place, 8 in a medium one, 16 in a large one. Walk always starts as player 1 |
 
 Anything left on random or Any is picked by the seed. Surface, Light, Art, Quality and Grid never change the layout.
 
@@ -174,6 +175,7 @@ Every control works in the address:
 | `view` | `3d map tactical` |
 | `quality` | `auto high medium low` |
 | `grid` | `square hex` |
+| `players` | `1` to `16`: how many numbered starts to show, up to what the size supports |
 | `walk` | `1` |
 
 ## Troubleshooting

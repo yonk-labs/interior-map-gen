@@ -36,6 +36,7 @@
   <label>View <select id="view"><option value="3d">3D</option><option value="map">Map</option><option value="tactical">Tactical</option></select></label>
   <label>Quality <select id="quality"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
   <label>Grid <select id="grid"><option value="">Off</option><option value="square">Squares</option><option value="hex">Hexes</option></select></label>
+  <label>Players <select id="players"><option value="0">Off</option></select></label>
   <label id="walkBox"><input id="walk" type="checkbox"> Walk</label>
   <button id="save">Export JSON</button>
   <a href="library.html">Surface library</a>
@@ -65,7 +66,7 @@
 <script>
 const $ = id => document.getElementById(id), S = 18, ctx = $('map').getContext('2d');
 const NAMES = { home: 'Home', lab: 'Science lab', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', seventies: '1970s', nineties: '1990s' }, title = v => NAMES[v] || v[0].toUpperCase() + v.slice(1);
-let level, hover = null, built, cameFrom;
+let level, hover = null, built, cameFrom, crowd = 0; // crowd: how many players were asked for; a small place may show fewer
 
 for (const [el, list] of [[$('kind'), indoors.KINDS], [$('size'), indoors.SIZES], [$('era'), indoors.ERAS]]) {
   el.add(new Option('Random', ''));
@@ -115,7 +116,12 @@ function draw2d() {
   const label = (text, x, y, back = '#f4ead2') => { ctx.font = 'bold 11px system-ui'; const w = ctx.measureText(text).width + 8; x = Math.max(w / 2, Math.min(map.width - w / 2, x)); ctx.fillStyle = back; ctx.fillRect(x - w / 2, y - 8, w, 15); ctx.fillStyle = '#111'; ctx.fillText(text, x, y); };
   if ($('view').value === 'map') for (const r of level.rooms) if (r.type !== 'corridor') label(title(r.type), (r.x + r.w / 2) * S, (r.y + r.h / 2) * S);
   for (const e of level.exits) label(e.to === 'out' ? 'Way out' : e.up ? 'Up' : 'Down', (e.x + .5) * S, (e.y + .5) * S, '#9fe0a0');
-  if ($('view').value !== 'tactical') return;
+  const players2d = () => {
+    ctx.font = `bold ${S * .6}px system-ui`; ctx.lineWidth = 3; ctx.strokeStyle = '#000';
+    level.players.slice(0, +$('players').value).forEach(([x, y], i) => { dot(x, y, .5, indoors.COLOURS[i]); ctx.strokeText(i + 1, (x + .5) * S, (y + .5) * S); ctx.fillStyle = '#fff'; ctx.fillText(i + 1, (x + .5) * S, (y + .5) * S); });
+    ctx.lineWidth = 1;
+  };
+  if ($('view').value !== 'tactical') return players2d();
 
   if (hover) {
     const [hx, hy] = hover;
@@ -123,6 +129,7 @@ function draw2d() {
       if (Math.hypot(x - hx, y - hy) > 14 || !lineOfSight(level, hx, hy, x, y)) tile(x, y, 'rgba(0,0,0,.6)');
     dot(hx, hy, .5, '#fff');
   }
+  if (+$('players').value) return players2d(); // numbered starts stand in for the two teams
   for (const [team, color] of [['A', '#3aa0ff'], ['B', '#ff4d4d']]) for (const [x, y] of level.spawns[team]) {
     dot(x, y, .5, color);
     ctx.fillStyle = '#000'; ctx.fillText(team, (x + .5) * S, (y + .5) * S);
@@ -164,7 +171,7 @@ async function render() {
     const wanted = level;
     if (built !== wanted) { await indoors.show($('view3d'), wanted, { quality: $('quality').value !== 'auto' ? $('quality').value : matchMedia('(pointer: coarse)').matches ? 'low' : 'high' }); if (level !== wanted) return; built = wanted; }
     indoors.walk(level, $('walk').checked, $('view3d'), cameFrom, { leave() { $('walk').checked = false; render(); }, floor(to) { cameFrom = level.level; $('floor').value = to; build(); } });
-    indoors.grid(level, $('grid').value);
+    indoors.grid(level, $('grid').value); indoors.players(level, +$('players').value);
     if ($('walk').checked) say(hint);
   } catch (e) {
     console.error(e);
@@ -173,6 +180,7 @@ async function render() {
 }
 function build() {
   level = indoors.interior({ kind: $('kind').value, size: $('size').value, name: $('name').value, era: $('era').value, art: $('art').value, seed: +$('seed').value, level: +$('floor').value || 0 });
+  $('players').replaceChildren(new Option('Off', 0), ...level.players.map((_, i) => new Option(i + 1, i + 1))); $('players').value = Math.min(crowd, level.players.length);
   Object.assign(level, { surface: $('surface').value, light: $('light').value }); // how it is dressed; the layout stays the same
   // Buildings count up from the ground floor, dungeons and caves count down.
   $('floor').replaceChildren(...Array.from({ length: level.levels }, (_, n) => new Option(level.underground ? `Level ${n + 1}` : n ? `Floor ${n + 1}` : 'Ground', n)));
@@ -188,6 +196,7 @@ $('surface').onchange = $('light').onchange = $('art').onchange = $('quality').o
 $('floor').onchange = () => { cameFrom = undefined; build(); };
 $('view').onchange = render;
 $('grid').onchange = () => { $('grid').blur(); point(null); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.grid(level, $('grid').value); };
+$('players').onchange = () => { crowd = +$('players').value; $('players').blur(); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.players(level, +$('players').value); };
 $('view3d').onpointermove = e => { if ($('grid').value && built === level) point($('walk').checked ? null : indoors.pointed(e, $('view3d'))); };
 $('map').onmouseleave = $('view3d').onpointerleave = () => point(null);
 $('walk').onchange = () => { $('walk').blur(); render(); };
@@ -212,6 +221,7 @@ $('save').onclick = () => {
 const asked = new URLSearchParams(location.search);
 if (/^comic/.test(asked.get('era'))) { asked.set('art', 'comic'); asked.set('era', asked.get('era').slice(5) || 'seventies'); } // the town's inked eras
 for (const k of ['kind', 'era', 'size', 'seed', 'surface', 'light', 'art', 'view', 'grid', 'quality']) if (asked.has(k)) $(k).value = asked.get(k);
+crowd = Math.max(0, Math.trunc(+asked.get('players')) || 0);
 types();
 if (asked.has('name')) $('name').value = asked.get('name');
 if (!$('view').value) $('view').value = '3d';

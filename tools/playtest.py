@@ -139,6 +139,16 @@ async def main():
             await tab.check('#walk'); await tab.keyboard.down('w'); await tab.wait_for_timeout(300); await tab.keyboard.up('w'); stood = await tab.evaluate("JSON.stringify(indoors.where())")
             await tab.select_option('#grid', 'square'); check(stood == await tab.evaluate("JSON.stringify(indoors.where())"), 'changing the grid while walking keeps your place')
             await tab.evaluate("document.activeElement.blur()"); await tab.keyboard.press('Escape'); await tab.select_option('#grid', ''); check(not await tab.evaluate("!!world.scene.getObjectByName('grid')"), 'the grid switches off')
+            # Players: numbered starts, as many as the size has room for, without a rebuild or a camera move. Walking alone is always player 1.
+            marks, menu = "world.scene.getObjectByName('players')?.children.length / 2 || 0", "document.getElementById('players').options.length - 1"; counts = []
+            await tab.select_option('#size', 'large'); await tab.wait_for_function(READY, timeout=20000); before = await tab.evaluate(camera)
+            for n in ('16', '5', '1', '0', '16'): await tab.select_option('#players', n); counts.append(await tab.evaluate(marks))
+            check(counts == [16, 5, 1, 0, 16] and before == await tab.evaluate(camera), f'players: 16, 5, 1 and no starts shown {counts}, camera left alone'); counts = []
+            for size in ('small', 'medium', 'large'): await tab.select_option('#size', size); await tab.wait_for_function(READY, timeout=20000); await tab.wait_for_timeout(100); counts += [await tab.evaluate(marks), await tab.evaluate(menu)]
+            check(counts == [4, 4, 8, 8, 16, 16], f'small shows 4 players, medium 8, large 16, and the menu stops there {counts}')
+            await tab.click('#next'); await tab.wait_for_function(READY, timeout=20000); await tab.check('#walk'); await tab.wait_for_timeout(300)
+            check(await tab.evaluate("(() => { const w = indoors.where(), [x, y] = level.players[0]; return x === level.start.x && y === level.start.y && Math.hypot(w.x - x - .5, w.z - y - .5) < .3; })()") and await tab.evaluate(marks) == 16, 'one player starts as player 1, and a new interior keeps the markers')
+            await tab.evaluate("document.activeElement.blur()"); await tab.keyboard.press('Escape'); await tab.select_option('#players', '0'); await tab.select_option('#size', 'small'); await tab.wait_for_function(READY, timeout=20000)
             await tab.select_option('#view', 'tactical'); box = await tab.evaluate("(() => { const [x, y] = level.spawns.A[0], m = document.getElementById('map'); scrollTo(0, m.getBoundingClientRect().top + scrollY + y / level.height * m.clientHeight - 200); const r = m.getBoundingClientRect(); return [r.left + (x + .5) * r.width / level.width, r.top + (y + .5) * r.height / level.height]; })()")
             await tab.mouse.move(*box); check(await tab.evaluate("!!hover"), 'tactical hover shows line of sight')
             async with tab.expect_download() as got: await tab.click('#save')

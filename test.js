@@ -22,7 +22,7 @@ if (!only) {
 let made = 0;
 for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for (const era of eras) for (let seed = 0; seed < SEEDS; seed++)
   for (let level = 0, levels = 1; level < levels; level++) {
-    const map = interior({ kind, size, era, seed, level }), { tiles, width: W, height: H, start, exits, props, spots, spawns } = map;
+    const map = interior({ kind, size, era, seed, level }), { tiles, width: W, height: H, start, exits, props, spots, spawns, players } = map;
     const id = `${kind}/${size}/${era}/${seed}/${level}`;
     assert.deepStrictEqual([map.kind, map.size, map.era], [kind, size, era], `${id}: not what was asked for`);
     levels = map.levels;
@@ -31,13 +31,13 @@ for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for 
       assert(props.some(q => ['low', 'tall'].includes(PIECES[q.piece][2]) && q.x >= r.x && q.x < r.x + r.w && q.y >= r.y && q.y < r.y + r.h), `${id}: nothing in the ${r.type}`);
     made++;
     // Every open square, stair and way out can be walked to, without having to cross a stair.
-    const ends = new Set(exits.map(e => e.y * W + e.x)), seen = new Set([start.y * W + start.x]), todo = [...seen];
-    while (todo.length) {
-      const n = todo.pop(), x = n % W, y = (n - x) / W;
+    const ends = new Set(exits.map(e => e.y * W + e.x)), seen = new Map([[start.y * W + start.x, 0]]), todo = [...seen.keys()]; // and how many steps away it is
+    for (const n of todo) {
+      const x = n % W, y = (n - x) / W;
       if (ends.has(n)) continue;
       for (const [i, j] of DIRS) {
         const m = (y + j) * W + x + i;
-        if (WALKABLE.has(tiles[y + j]?.[x + i]) && !seen.has(m)) { seen.add(m); todo.push(m); }
+        if (WALKABLE.has(tiles[y + j]?.[x + i]) && !seen.has(m)) { seen.set(m, seen.get(n) + 1); todo.push(m); }
       }
     }
     tiles.forEach((row, y) => row.forEach((t, x) => { if (WALKABLE.has(t)) assert(seen.has(y * W + x), `${id}: cut off at ${x},${y}`); }));
@@ -58,6 +58,10 @@ for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for 
     }
     // You arrive with something to look at, and both sides have somewhere to stand.
     for (const { stand } of exits) for (let n = 1; n <= 4; n++) assert(![T.WALL, T.TREE, T.DOOR].includes(tiles[stand.y + DIRS[stand.turn][1] * n][stand.x + DIRS[stand.turn][0] * n]), `${id}: blocked view`);
+    // Player starts, 4, 8 or 16 by size: the first at the way in, all on open floor you can walk to, nobody sharing a square, and the first two a long walk apart.
+    assert(players.length === { small: 4, medium: 8, large: 16 }[size] && new Set(players.map(String)).size === players.length && String(players[0]) === String([start.x, start.y]), `${id}: players ${JSON.stringify(players)}`);
+    for (const [i, [x, y]] of players.entries()) assert(seen.has(y * W + x) && (i === 0 || (tiles[y][x] === T.FLOOR && !spots.some(s => s.x === x && s.y === y) && !props.some(p => ['low', 'tall', 'stairs'].includes(PIECES[p.piece][2]) && x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h))), `${id}: player ${i + 1} stands badly at ${x},${y}`);
+    assert(seen.get(players[1][1] * W + players[1][0]) > Math.min(W, H) * 0.5, `${id}: players 1 and 2 are too close`);
     for (const side of ['A', 'B']) { assert.strictEqual(spawns[side].length, 4, `${id}: spawn ${side}`); for (const [x, y] of spawns[side]) assert(seen.has(y * W + x), `${id}: bad spawn`); }
     for (const s of spots) {
       assert(tiles[s.y][s.x] !== T.WALL, `${id}: ${s.type} in a wall`);

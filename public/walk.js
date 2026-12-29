@@ -98,12 +98,13 @@
     if (!hooks) { hooks = callbacks; el = element; hook(); }
     const fresh = map !== nextMap, { camera, controls } = world;
     map = nextMap; busy = false;
+    if (fresh && from !== 'here') at = null; // 'here': same place in new colours, so stay put
     showTouch(walking);
     if (walking) {
       if (!saved || saved.size !== world.size) saved = { size: world.size, p: camera.position.clone(), t: controls.target.clone() };
       controls.enabled = false;
       camera.near = 0.06; camera.fov = 70; camera.updateProjectionMatrix();
-      if ((fresh && from !== 'here') || !at) { at = arrive(map, from); pitch = -0.08; } // 'here': same place in new colours, so stay put
+      if (!at) { at = arrive(map, from); pitch = -0.08; }
       on = true;
       indoors.stage(at);
       look();

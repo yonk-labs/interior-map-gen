@@ -65,6 +65,7 @@ const SIZES = {
   cave: { small: [46, 60, 36, 46, 1, 2], medium: [72, 84, 52, 60, 2, 2], large: [104, 120, 76, 88, 2, 3] },
 };
 const SIZE_LIST = ['small', 'medium', 'large'];
+const PLAYERS = { small: 4, medium: 8, large: 16 }; // how many each size has room for
 const ARTS = ['realistic', 'comic'];
 // The size of this map. Floors of one building pass o.b, so they all come out the same.
 const area = (o, d = o) => { const [a, b, c, e] = (byName(SIZES, o) || SIZES[o.kind])[o.size]; return [d.int(a, b), c && d.int(c, e)]; };
@@ -1054,6 +1055,19 @@ const NEEDS = {
   cave: [[['chest'], 1], [['campfire'], 1]],
 };
 
+// Player starts, the way the town lists them: player 1 at the way in, and each after that as far as possible from the
+// ones before, so the first N are well spread for any number of players. Far means on foot, but nobody starts just behind a wall. No dice, so it never moves a seed's map.
+function starts(p, open, n) {
+  const W = p.W, ends = new Set(p.exits.map(e => e.y * W + e.x)), gap = new Map(open.map(c => [c, Infinity])), out = [];
+  for (let next = p.start; ;) {
+    out.push([next.x, next.y]); if (out.length === n) return out;
+    const steps = new Int32Array(W * p.H).fill(-1), line = [next.y * W + next.x]; steps[line[0]] = 0;
+    for (let k = 0; k < line.length; k++) for (const [i, j] of DIRS) { const m = line[k] + j * W + i; if (steps[m] < 0 && !ends.has(m) && walkable.has(p.at(m % W, Math.floor(m / W)))) { steps[m] = steps[line[k]] + 1; line.push(m); } }
+    for (const c of open) gap.set(c, Math.min(gap.get(c), steps[c.y * W + c.x], 2 * Math.hypot(c.x - next.x, c.y - next.y)));
+    next = open.reduce((a, c) => gap.get(c) > gap.get(a) ? c : a);
+  }
+}
+
 // Everything wrong with a finished plan; empty means it is good to use.
 function faults(p, o) {
   const bad = [], seen = p.reach(), near = q => { for (let y = q.y; y < q.y + (q.h || 1); y++) for (let x = q.x; x < q.x + (q.w || 1); x++) if (seen.has(y * p.W + x) || DIRS.some(([i, j]) => seen.has((y + j) * p.W + x + i))) return true; return false; };
@@ -1144,8 +1158,11 @@ function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
       const taken = new Set(p.spots.map(q => q.y * W + q.x)), to = clear.filter(c => !taken.has(c.y * W + c.x)).reduce((a, c) => Math.hypot(c.x - s.x, c.y - s.y) < Math.hypot(a.x - s.x, a.y - s.y) ? c : a);
       s.x = to.x; s.y = to.y;
     }
+    // Players stand on open floor: not in a doorway, on furniture, or where someone else is.
+    const taken = new Set(p.spots.map(s => s.y * W + s.x));
+    for (const q of p.props) if (!['flat', 'wall', 'ceiling'].includes(PIECES[q.piece][2])) for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) taken.add(y * W + x);
     return { seed, era, kind, size, name, level, levels, attempt, underground: UNDERGROUND.includes(kind), width: W, height: p.H, tiles: p.tiles, buildings: [], rooms: p.rooms, props: p.props, exits: p.exits, spots: p.spots, start: p.start,
-      spawns: { A: near(p.start, 4), B: near(far, 4) }, ...(art === 'comic' && { art }) };
+      spawns: { A: near(p.start, 4), B: near(far, 4) }, players: starts(p, clear.filter(c => !taken.has(c.y * W + c.x)), PLAYERS[size]), ...(art === 'comic' && { art }) };
   }
   throw new Error(`no layout for ${kind}/${era}/${seed}/${level}`);
 }

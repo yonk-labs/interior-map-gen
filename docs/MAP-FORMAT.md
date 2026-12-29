@@ -13,7 +13,8 @@ What `indoors.interior()` returns and **Export JSON** saves. It is the town's ma
   "exits":  [{ "x": 8, "y": 9, "to": "out", "stand": { "x": 8, "y": 8, "turn": 2 } }],
   "spots":  [{ "type": "keeper", "x": 6, "y": 2 }],
   "start":  { "x": 8, "y": 8, "turn": 2 },
-  "spawns": { "A": [[8, 8], ...], "B": [[2, 1], ...] }
+  "spawns": { "A": [[8, 8], ...], "B": [[2, 1], ...] },
+  "players": [[8, 8], [2, 1], ...]
 }
 ```
 
@@ -33,6 +34,7 @@ What `indoors.interior()` returns and **Export JSON** saves. It is the town's ma
 | `spots` | Where people and things belong |
 | `start` | Where you arrive from outside |
 | `spawns` | Four starting squares each for teams A and B |
+| `players` | Starting squares, player 1 first: 4, 8 or 16 by size. See Player starts |
 | `buildings` | Always empty; kept so town code can read the map |
 | `attempt` | How many layouts were thrown away before this one |
 | `art` | `"comic"`, and only if it was asked for. It changes nothing else in the level |
@@ -79,6 +81,15 @@ Everything else is floor. `WALKABLE` and `lineOfSight(tiles, x0, y0, x1, y1)` fr
 
 `customer`, `worker`, `prisoner`, `bed` and the `boss` of an office, library or lab are often on a chair, sofa or bed: seat the character there. `loot` can be in a chest. Those squares hold furniture, so they are not open floor.
 
+## Player starts
+
+`players` is a list of `[x, y]` squares, player 1 first, on every floor. Its length is how many players the place supports: small 4, medium 8, large 16.
+
+- **One player:** always player 1, who stands on `start`, just inside the way in.
+- **More players:** use the first N. Each is as far as possible from the ones before, on foot and through walls, so any number is well spread.
+
+`spawns.A` and `spawns.B` are still there for two teams.
+
 ## What is always true
 
 `test.js` checks these on 27,748 maps:
@@ -86,6 +97,7 @@ Everything else is floor. `WALKABLE` and `lineOfSight(tiles, x0, y0, x1, y1)` fr
 - Every open square can be reached from `start`, and so can every exit.
 - Whoever stands is on open floor you can reach: enemies, guards, keepers, shooters, and the boss of a dungeon, sewer or cave. Loot is on open floor or in a chest, never on stairs.
 - Furniture never overlaps, and the eight spawn squares are open.
+- The player starts are different squares of open floor, with no furniture and nobody else on them. Player 1 is on `start`.
 - Every room has furniture in it, apart from passages, hallways, landings, stairwells, entrances and sewer channels.
 - The same request gives the same level.
 

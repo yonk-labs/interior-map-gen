@@ -33,3 +33,4 @@
 - 2026-12-29: In comic, the grid and anything a game adds to the scene are drawn as they are, after the inked room: no ink lines and no shadow. The room still hides them.
 - 2026-12-29: The 1970s (`seventies`) are the tenth era, for the town's comic city: wood panels, striped paper, brown carpet, avocado and gold kitchens. The town's `comic` era opens it. Pharmacy and Pawn Shop are there because the town has them.
 - 2026-12-29: A seed with the era left on random can now pick something else, because the list is longer. Seeds for a chosen era are unchanged.
+- 2026-12-29: Matt asked for starts for players 1 to 16. A single player with no bots is always player 1, who stands at the way in (`start`). The rest are spread by walking distance, and never just behind a wall from each other, so any game uses the first N. Same field and menu as the town (`players`). Small places support 4 players and large ones 16 (Matt); medium is 8.
