@@ -1,58 +1,50 @@
-# Interior map generator: guidebook
+# Guidebook
 
-Makes interiors for RPGs and tactical games: places to battle, walk, shop and live in. Each one is its own level, in the same map format as the towns in `houses`. The same choices and seed always give the same interior.
+How to use the interior generator page. To use it from code, see the [developer guide](DEVELOPERS.md).
 
-![Eleven kinds of place](images/places.jpg)
-
-## Start it
-
-To look around, open https://yonk.dev/interior-map-gen/. To run your own copy, put the [town generator](https://github.com/Yonk-labs/exterior-map-gen) next to this folder and call it `houses`:
-
-```sh
-git clone https://github.com/Yonk-labs/exterior-map-gen.git houses
-git clone https://github.com/Yonk-labs/interior-map-gen.git
-cd interior-map-gen
-python3 -m http.server 8091 --directory public
-```
-
-Open `http://localhost:8091/`. To reach it from a phone on the same network, use this machine's address instead of `localhost`. Nothing is loaded from the internet, so it works offline.
+**On this page:** [Quick start](#quick-start) · [Controls](#controls) · [Places](#places) · [Eras and types](#eras-and-types) · [Sizes](#sizes) · [Furniture](#furniture) · [Art styles](#art-styles) · [Surfaces and lights](#surfaces-and-lights) · [Views](#views) · [Walking](#walking) · [Stairs and exits](#stairs-and-exits) · [Player starts](#player-starts) · [Grid](#grid) · [Quality](#quality) · [Links](#links) · [Export](#export) · [Troubleshooting](#troubleshooting) · [Limits](#limits)
 
 ## Quick start
 
-1. Choose a **Place**, a **Size** and an **Era**.
-2. Press **New interior** until you like it.
-3. Tick **Walk** to go inside.
-4. Press **Export JSON** to use the level in your game.
+1. Open https://yonk.dev/interior-map-gen/, or [run your own copy](../README.md#run-your-own-copy).
+2. Choose a **Place**, a **Size** and an **Era**.
+3. Press **New interior** until you like it.
+4. Tick **Walk** to go inside.
+5. Press **Export JSON** to use the level in your game.
+
+To reach your own copy from a phone on the same network, use the computer's address instead of `localhost`.
 
 ## Controls
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Place | Shop, Restaurant, Home, Hotel, Office, Library, Science lab, Prison, Dungeon, Sewer, Cave | The layout rules |
+| Place | 11 places | The layout rules |
 | Type | Depends on place and era, such as Blacksmith or Bank | Name, stock and furniture |
-| Size | Small, Medium, Large | Floor area and number of floors |
-| Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1970s, 1990s, Modern, Future | Building style, furniture, goods, lamps |
+| Size | Small, Medium, Large | Floor area, number of floors, and how many players fit |
+| Era | 10 eras | Building style, furniture, goods, lamps |
 | Surface | Era's own, or 11 themes | What walls, floor and rock are made of |
 | Light | Era's own, or 16 kinds | Colour, strength and lamp fitting |
-| Art | Realistic, Comic, Cartoon, Toon | How it is drawn, see below |
-| Seed | any number | Which interior you get |
-| Floor | one entry per floor | Buildings count up, dungeons and caves count down |
-| View | 3D, Map, Tactical | See below |
-| Quality | Auto, High, Medium, Low | See below |
+| Art | Realistic, Comic, Cartoon (1980s cel), Toon (modern) | How it is drawn |
+| Seed | Any whole number | Which interior you get |
+| Floor | One entry per floor | Buildings count up, dungeons and caves count down |
+| View | 3D, Map, Tactical | How you look at it |
+| Quality | Auto, High, Medium, Low | How much detail 3D draws |
 | Grid | Off, Squares, Hexes | Numbered cells |
-| Players | Off, 1 to 4, 8 or 16 | Numbered start points, on the maps and in 3D: up to 4 in a small place, 8 in a medium one, 16 in a large one. Walk always starts as player 1 |
+| Players | Off, or 1 up to what the size supports | Shows the numbered starts |
+| Walk | On, off | Puts you inside |
 
-Anything left on random or Any is picked by the seed. Surface, Light, Art, Quality and Grid never change the layout.
+- Anything left on Random or Any is picked by the seed.
+- Surface, Light, Art, Quality, Grid and Players never change the layout.
 
 ## Places
 
 | Place | What you find |
 |---|---|
-| Shop | Counter, stocked shelves, displays, store room. Weapons and tools hang on the walls |
+| Shop | Counter, stocked shelves, displays, store room. Weapons and tools hang on the walls, clothes on racks |
 | Restaurant | Dining room, bar, kitchen |
 | Home | Living room, kitchen corner, bedroom, bathroom. Bigger ones have a study and an upstairs |
 | Hotel | Lobby, back office, dining room or bar, floors of guest rooms |
-| Office | Open offices, meeting rooms, private offices, canteen, archive, lobby |
+| Office | Open offices, meeting rooms, private offices, canteen, archive, server room, lobby |
 | Library | Front desk, reading tables, stacks to walk between, study rooms, rare books. Upper floors are mostly stacks |
 | Science lab | Benches with glassware, fume cupboards, specimen store, test chamber. Older eras have an alchemist's workshop with furnaces and stills |
 | Prison | Front office, cell blocks, guard room, mess hall |
@@ -60,22 +52,37 @@ Anything left on random or Any is picked by the seed. Surface, Light, Art, Quali
 | Sewer | Channels with walkways and bridges, pump rooms, a hideout |
 | Cave | Open caverns with pools |
 
-### Types by era
-
-| Era | Shop | Restaurant | Hotel | Office | Library | Science lab | Prison | Dungeon |
-|---|---|---|---|---|---|---|---|---|
-| Medieval | Market, Smithy, General Store, Tailor | Tavern | Inn | Guild Hall | Scriptorium | Alchemist | Watch House | Crypt |
-| Castle | Market, Armory, Tailor | Tavern | Inn | Steward's Office | Castle Library | Court Alchemist | Guardhouse | Castle Dungeon |
-| Feudal Japan | Market, Forge, General Store, Tailor | Teahouse | Ryokan | Magistrate | Scroll Hall | Apothecary | Guardhouse | Shrine Vaults |
-| American West | General Store, Blacksmith, Barber, Outfitter | Saloon | Boarding House | Bank | Reading Room | Assay Office | Jail | Abandoned Mine |
-| Victorian | Shop, Grocery, Foundry, Tailor | Pub | Hotel | Town Hall, Bank | Library, Athenaeum | Laboratory | Prison | Catacombs |
-| 1950s | Grocery, General Store, Barber, Gas Station, Clothing Store | Diner | Motel | Office | Public Library | Atomic Laboratory | Prison | Fallout Shelter |
-| 1970s | Grocery, Pharmacy, Pawn Shop, Record Store, Gas Station, Clothing Store | Diner, Cocktail Bar | Motel | Office | Public Library | Research Laboratory | Prison | Bunker |
-| 1990s | Video Rental, Arcade, Mall, Grocery, Clothing Store | Coffee Shop, Diner | Hotel | Office | Public Library, School Library | Research Laboratory, Genetics Laboratory | Prison | Sealed Laboratory |
-| Modern | Market, Grocery, Garage, Weapons Shop, Hardware Store, Gun Range, Clothing Store | Diner, Cocktail Bar | Hotel | Office, Bank | Public Library, University Library | Research Laboratory, University Laboratory | Prison | Bunker |
-| Future | Depot, Fabricator, Market, Outfitter | Cantina | Hotel | Council | Data Archive | Bio Laboratory | Security | Derelict Station |
+## Eras and types
 
 ![A restaurant in ten eras](images/eras.jpg)
+
+The names under **Type**. Homes, sewers and caves have only one type.
+
+| Era | Shop | Restaurant | Hotel | Office |
+|---|---|---|---|---|
+| Medieval | Market, Smithy, General Store, Tailor | Tavern | Inn | Guild Hall |
+| Castle | Market, Armory, Tailor | Tavern | Inn | Steward's Office |
+| Feudal Japan | Market, Forge, General Store, Tailor | Teahouse | Ryokan | Magistrate |
+| American West | General Store, Blacksmith, Barber, Outfitter | Saloon | Boarding House | Bank |
+| Victorian | Shop, Grocery, Foundry, Tailor | Pub | Hotel | Town Hall, Bank |
+| 1950s | Grocery, General Store, Barber, Gas Station, Clothing Store | Diner | Motel | Office |
+| 1970s | Grocery, Pharmacy, Pawn Shop, Record Store, Gas Station, Clothing Store | Diner, Cocktail Bar | Motel | Office |
+| 1990s | Video Rental, Arcade, Mall, Grocery, Clothing Store | Coffee Shop, Diner | Hotel | Office |
+| Modern | Market, Grocery, Garage, Weapons Shop, Hardware Store, Gun Range, Clothing Store | Diner, Cocktail Bar | Hotel | Office, Bank |
+| Future | Depot, Fabricator, Market, Outfitter | Cantina | Hotel | Council |
+
+| Era | Library | Science lab | Prison | Dungeon |
+|---|---|---|---|---|
+| Medieval | Scriptorium | Alchemist | Watch House | Crypt |
+| Castle | Castle Library | Court Alchemist | Guardhouse | Castle Dungeon |
+| Feudal Japan | Scroll Hall | Apothecary | Guardhouse | Shrine Vaults |
+| American West | Reading Room | Assay Office | Jail | Abandoned Mine |
+| Victorian | Library, Athenaeum | Laboratory | Prison | Catacombs |
+| 1950s | Public Library | Atomic Laboratory | Prison | Fallout Shelter |
+| 1970s | Public Library | Research Laboratory | Prison | Bunker |
+| 1990s | Public Library, School Library | Research Laboratory, Genetics Laboratory | Prison | Sealed Laboratory |
+| Modern | Public Library, University Library | Research Laboratory, University Laboratory | Prison | Bunker |
+| Future | Data Archive | Bio Laboratory | Security | Derelict Station |
 
 ![Shops](images/shops.jpg)
 
@@ -93,20 +100,71 @@ In squares, across and down. One square is about 1.2 m, half a town square. A st
 | Office | 19–23 x 16–17 | 36–44 x 26–31, 1–3 floors | 60–74 x 42–50, 2–4 floors |
 | Library | 15–19 x 13–16 | 28–34 x 22–27, 1–2 floors | 46–56 x 32–40, 2–3 floors |
 | Science lab | 17–21 x 15–17 | 36–42 x 26–30, 1–2 floors | 56–68 x 40–46, 2–3 floors |
-| Prison | 14–20 wide | 28–38 wide | 58–74 wide |
+| Prison | 14–20 x 16–17 | 28–38 x 20–21 | 58–74 x 20–21 |
 | Dungeon | 70–74 x 50–54, 2 floors | 100–108 x 72–80, 3 floors | 140–148 x 100–108, 3 floors |
 | Sewer | 46–60 x 34–44 | 70–84 x 50–60 | 104–120 x 74–86 |
 | Cave | 46–60 x 36–46, 1–2 floors | 72–84 x 52–60, 2 floors | 104–120 x 76–88, 2–3 floors |
 
 ![Small, medium and large](images/sizes.jpg)
 
+## Furniture
+
+![Some of the furniture](images/furniture.jpg)
+
+Rooms are furnished for what they are and when they are. These are some of the pieces to look for:
+
+| Where | Pieces |
+|---|---|
+| Homes and hotels | Sofas, couches, armchairs, recliners, wing chairs; canopy, platform, iron and brass beds; nightstands, dressers, wardrobes |
+| Offices | Desks, cubicles, standing and executive desks, meeting tables, filing cabinets, server racks |
+| Clothing stores | Clothing racks, round racks, folded clothes, clothing walls, mannequins, fitting rooms |
+| Other shops | Stocked shelves, displays, forges and anvils, arcade machines, record bins |
+| Libraries | Bookcases, reading tables, card catalogues, book carts, globes |
+| Science labs | Lab benches, fume cupboards, specimen tanks, hazard drums, Tesla coils, robot arms, cryopods, generators |
+
+- **Era matters:** cubicles start in the 1970s, server racks in the 1950s as tape drives, and feudal Japan has furniture of its own.
+- **It sets the scene:** books, clothes and groceries are part of the shelf or rack. They cannot be picked up.
+
+## Art styles
+
+![The same rooms in the four art styles](images/styles.jpg)
+
+| Art | What it looks like |
+|---|---|
+| Realistic | Photographed surfaces and real-looking lamp light |
+| Comic | Ink outlines, flat colours in two tones, and dots in the shadows |
+| Cartoon (1980s cel) | A Saturday morning cartoon: painted backgrounds, even brown-black outlines, purple shadows and a little film grain |
+| Toon (modern) | A modern stylised game: chunky hand-painted surfaces, soft bright light, lit edges and no black outlines |
+
+The style is separate from the era, so there is a medieval cartoon, a future toon and so on. All of them work from above and when walking.
+
+The town generator has eras that are already drawn. Their names work in links here too:
+
+| Town era | Opens |
+|---|---|
+| `comic` | 1970s, comic |
+| `comicmedieval` | Medieval, comic |
+| `comicjapan` | Feudal Japan, comic |
+| `comicfuture` | Future, comic |
+| `cel` | 1970s, cartoon. The town draws its cartoon city over its 1970s one |
+| `toon` | Modern, toon |
+
+## Surfaces and lights
+
+![Surfaces and lights together](images/surfaces.jpg)
+
+- **Surfaces:** lava, stone, sandstone, red canyon, marble, obsidian, jade, ice, overgrown, rusted, derelict.
+- **Lights:** torches, candles, oil lanterns, paper lanterns, gas lamps, light bulbs, fluorescent, work lights, daylight, moonlight, neon, lava glow, crystals, toxic glow, arcane fire, red alert.
+
+Any surface goes with any light, place, era and art style. The **Surface library** link opens all 63 materials in a sample room, under any light.
+
 ## Views
 
-- **3D:** drag to orbit, right-drag to pan, scroll to zoom. Roofs are left off so you can see in.
-- **Map:** the level from above, with room names, ways out and stairs.
-- **Tactical:** starting squares for teams A and B. Hover over a square to darken everything it cannot see.
-
 ![3D, map and tactical](images/views.jpg)
+
+- **3D:** drag to orbit, right-drag to pan, scroll to zoom. Roofs are left off so you can see in.
+- **Map:** the level from above, with room names, stairs and the way out.
+- **Tactical:** starting squares for teams A and B. Hover over a square to darken everything it cannot see.
 
 ## Walking
 
@@ -117,32 +175,34 @@ In squares, across and down. One square is about 1.2 m, half a town square. A st
 | Run | Hold Shift | |
 | Stop walking | Esc | **Leave walk** |
 
-Walk onto stairs to change floor. Ordinary doors swing open as you come near. The way out stays shut for now: going back to the town is not connected yet.
+- You start just inside the way in, as player 1.
+- Ordinary doors swing open as you come near.
+- A new light, surface, art style or quality keeps you where you stand. A new place starts you at its way in.
 
-## Surfaces and lights
+## Stairs and exits
 
-- **Surfaces:** lava, stone, sandstone, canyon, marble, obsidian, jade, ice, overgrown, rusted, derelict.
-- **Lights:** torch, candle, lantern, paper lantern, gas, bulb, fluorescent, worklight, daylight, moonlight, neon, lava, crystal, toxic, arcane, alarm.
+- Walk onto stairs to change floor. You arrive beside the matching stairs.
+- Both flat views label them **Up**, **Down** and **Way out**.
+- The way out stays shut for now: going back to the town is not connected yet.
 
-![Surfaces and lights together](images/surfaces.jpg)
+## Player starts
 
-The **Surface library** link opens every one of the 63 materials in a sample room, under any light.
+![Player starts by size](images/players.jpg)
 
-## Art styles
-
-![The same rooms, realistic, comic, cartoon and toon](images/styles.jpg)
-
-| Art | What it looks like |
+| Size | Players |
 |---|---|
-| Realistic | Photographed surfaces and real-looking lamp light |
-| Comic | Ink outlines, flat colours in two tones and dots in the shadows |
-| Cartoon (1980s cel) | A Saturday morning cartoon: painted backgrounds, even brown-black outlines, purple shadows and a little film grain |
-| Toon (modern) | A modern stylised game: chunky hand-painted surfaces, soft bright light, lit edges and no black outlines |
+| Small | up to 4 |
+| Medium | up to 8 |
+| Large | up to 16 |
 
-- The style is separate from the era, so there is a medieval cartoon, a future toon and so on. All of them work from above and when walking.
-- The town's own drawn eras are understood in links: `era=comic` and `era=cel` (both the 1970s), `era=comicmedieval`, `era=comicfuture` and `era=toon` (modern).
+- **Player 1** is always just inside the way in. A single player is always player 1.
+- **The others** are placed as far as possible from everyone before them, so any number of players is well spread.
+- On other floors, player 1 starts by the stairs.
+- Nobody starts on furniture, in a doorway or on top of a character.
 
-## Grid coordinates
+Choose a number under **Players** to see them in any view.
+
+## Grid
 
 ![Squares and hexes](images/grid.jpg)
 
@@ -152,46 +212,55 @@ The **Surface library** link opens every one of the 63 materials in a sample roo
 
 ## Quality
 
+![High, medium and low](images/quality.jpg)
+
 | | Textures | Models | Goods | Most triangles drawn at once |
 |---|---|---|---|---|
 | High | Colour, bumps and shine | Full, simpler further away | All | about 550,000 |
 | Medium | Colour only | Simple | All | about 335,000 |
 | Low | Colour only | Simple, boxes from 12 squares | Fewer | about 190,000 |
 
-**Auto** means Low on touch screens and High everywhere else. The figures are for the heaviest of 18 levels. Seven of the large ones were timed on High and held 58 to 60 frames a second on the desktop used for testing. Speed on a real phone has not been measured.
+- **Auto** means Low on touch screens and High everywhere else.
+- **Speed:** ten large places were timed on High, four of them in the drawn styles. They ran at 46 to 60 frames a second on the desktop used for testing. A real phone has not been measured.
+- The triangle counts are the worst view found in the large places that were measured, in the realistic style.
 
-![High, medium and low](images/quality.jpg)
+## Links
 
-## Links that open a specific interior
+Every control works in the address, so a link opens an exact interior:
 
-Every control works in the address:
-
-    http://localhost:8091/?kind=shop&name=Weapons%20Shop&era=modern&size=medium&seed=4&walk=1
+    https://yonk.dev/interior-map-gen/?kind=shop&name=Weapons%20Shop&era=modern&size=medium&seed=4&walk=1
 
 | Parameter | Values |
 |---|---|
 | `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave` |
-| `name` | a type from the table above |
-| `era` | `medieval castle japan west victorian fifties seventies nineties modern future` |
+| `name` | A type from [the tables above](#eras-and-types) |
+| `era` | `medieval castle japan west victorian fifties seventies nineties modern future`, or a [town era](#art-styles) |
 | `size` | `small medium large` |
-| `seed` | a number |
-| `level` | floor, from 0 |
+| `seed` | A whole number |
+| `level` | Floor, from 0 |
 | `art` | `realistic comic cel toon` |
-| `surface`, `light` | a name from the lists above; a paper lantern is `paper` |
+| `surface` | `lava stone sandstone canyon marble obsidian jade ice overgrown rusted derelict` |
+| `light` | `torch candle lantern paper gas bulb fluorescent worklight daylight moonlight neon lava crystal toxic arcane alarm` |
 | `view` | `3d map tactical` |
 | `quality` | `auto high medium low` |
 | `grid` | `square hex` |
-| `players` | `1` to `16`: how many numbered starts to show, up to what the size supports |
+| `players` | `1` to `16`: how many starts to show, up to what the size supports |
 | `walk` | `1` |
+
+A town era such as `era=cel` sets the art style as well, and wins over `art`.
+
+## Export
+
+**Export JSON** saves the floor you are looking at. Choose another **Floor** and export again for the rest. [Level format](MAP-FORMAT.md) explains what is in the file.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | "This page uses files from the town generator" | Put `houses` next to this folder and reload. On Windows, if it is already there, clone this project again with `git clone -c core.symlinks=true` |
-| 3D fails to load | Open the page through a web server, not as a file |
+| "3D failed to load" | Open the page through a web server, not as a file. If it already is, choose the same art style again: a picture may have failed to download |
 | 3D is slow | Set Quality to Medium or Low, or use a smaller Size |
-| The same seed gives something else after an update | New types and sizes change what a seed picks. Keep the exported JSON for levels you want to keep |
+| The same seed gives something else after an update | See [Seeds and updates](DEVELOPERS.md#seeds-and-updates). Keep the exported JSON for levels you want to keep |
 
 ## Limits
 

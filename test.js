@@ -127,7 +127,7 @@ for (const kind of KINDS) for (const era of ERAS) {
     assert(art === style, `${kind}/${era}: art is ${art}, not ${style}`); assert.deepStrictEqual(rest, plain, `${kind}/${era}: ${style} changes the layout`);
   }
 }
-for (const [town, era, art] of [['comic', 'seventies', 'comic'], ['comicmedieval', 'medieval', 'comic'], ['comicfuture', 'future', 'comic'], ['cel', 'seventies', 'cel'], ['toon', 'modern', 'toon']]) assert.deepStrictEqual(interior({ kind: 'home', era: town, seed: 3 }), interior({ kind: 'home', era, art, seed: 3 }), town);
+for (const [town, era, art] of [['comic', 'seventies', 'comic'], ['comicmedieval', 'medieval', 'comic'], ['comicjapan', 'japan', 'comic'], ['comicfuture', 'future', 'comic'], ['cel', 'seventies', 'cel'], ['toon', 'modern', 'toon']]) assert.deepStrictEqual(interior({ kind: 'home', era: town, seed: 3 }), interior({ kind: 'home', era, art, seed: 3 }), town);
 // Every piece turns up somewhere, and feudal Japan keeps its own furniture.
 {
   const met = new Set(), gather = (o, list = met) => { for (let level = 0, n = 1; level < n; level++) { const m = interior({ ...o, level }); n = m.levels; for (const q of m.props) list.add(q.piece); } return list; };

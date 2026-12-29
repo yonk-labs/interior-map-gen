@@ -1,21 +1,50 @@
 # Developer guide
 
-Plain HTML and JavaScript with no build step. It draws with the town's own 3D code, textures and three.js: `public/houses` and `public/textures` are links into `../houses`, a copy of the [town generator](https://github.com/Yonk-labs/exterior-map-gen). Every push to `main` publishes the page (`.github/workflows/pages.yml`), with the town's latest version.
+How to use the generator in a game, and how to change it. For the page itself, see the [guidebook](GUIDE.md).
+
+**On this page:** [Make a level](#make-a-level) · [Use what is in it](#use-what-is-in-it) · [Show it in 3D](#show-it-in-3d) · [All the calls](#all-the-calls) · [Add your own models](#add-your-own-models) · [Seeds and updates](#seeds-and-updates) · [Ship it offline](#ship-it-offline) · [Files](#files) · [How it works](#how-it-works) · [Tests](#tests) · [Publishing](#publishing) · [Add things](#add-things) · [Licences](#licences)
+
+It is plain HTML and JavaScript with no build step. It draws with the town's own 3D code, textures and three.js: `public/houses` and `public/textures` are links into `../houses`, a copy of the [town generator](https://github.com/Yonk-labs/exterior-map-gen).
 
 ## Make a level
 
 ```js
-const map = indoors.interior({ kind: 'shop', name: 'Smithy', size: 'small', era: 'medieval', seed: 'door-12', level: 0 });
+const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', size: 'small', seed: 'door-12', level: 0, art: 'comic' });
 ```
 
-- Leave anything out and the seed picks it. A `name` alone is enough to say what kind of place it is.
-- A seed can be a number or any text, so a door's id works.
-- `art: 'comic'`, `'cel'` or `'toon'` says how the level is drawn. The layout stays the same. The town's `comic`, `comicmedieval`, `comicfuture`, `cel` and `toon` work as an `era` too.
-- An unknown kind, era or size is reported in the console and picked by the seed instead. An unknown `name` only labels the level.
-- It also runs in Node: `require('./public/interior.js').interior({ ... })`.
-- The result is described in [MAP-FORMAT.md](MAP-FORMAT.md). A large dungeon takes just under a second to build, so allow for a short fade.
+| Option | Values | If left out |
+|---|---|---|
+| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave` | The seed picks, or `name` decides |
+| `name` | A type, such as `Smithy`. [All of them](GUIDE.md#eras-and-types) | The seed picks |
+| `era` | `medieval castle japan west victorian fifties seventies nineties modern future`, or a [town era](GUIDE.md#art-styles) such as `cel` | The seed picks |
+| `size` | `small medium large` | The seed picks |
+| `seed` | A number, or any text such as a door's id | Always the same one. For a surprise, pass your own random number |
+| `level` | Floor, from 0 | 0 |
+| `art` | `realistic comic cel toon` | Realistic |
 
-## Show it in your own page
+- `art` only says how to draw the level. The layout stays the same.
+- An unknown kind, era or size is reported in the console and picked by the seed instead. An unknown `name` only labels the level.
+- A large dungeon takes just under a second to build, so allow for a short fade.
+- It also runs in Node: `require('./public/interior.js').interior({ ... })`.
+
+## Use what is in it
+
+A level is plain data, described in [Level format](MAP-FORMAT.md). The parts a game needs most:
+
+```js
+map.players.slice(0, 4);                          // start squares for four players; player 1 is always first
+map.spots.filter(s => s.type === 'enemy');        // where enemies stand
+map.exits.find(e => e.to === 'out').stand;        // just inside the way in
+map.exits.filter(e => e.to !== 'out');            // stairs: where they are, which floor they lead to, and where to stand
+
+// Taking the stairs from floor 0 to floor 1:
+const up = indoors.interior({ ...place, level: 1 });
+const arrive = up.exits.find(e => e.to === 0).stand;
+```
+
+## Show it in 3D
+
+A whole page, with walking and working stairs. Put it in `public/`, next to `index.html`:
 
 ```html
 <div id="view" style="position: relative; height: 95vh"></div>
@@ -44,66 +73,136 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', size: 'small', era:
 </script>
 ```
 
+For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index.html`.
+
+## All the calls
+
 | Call | What it does |
 |---|---|
-| `indoors.show(element, map, options)` | Builds the 3D view. `options.quality` is `high`, `medium` or `low`. `options.art` (`realistic`, `comic`, `cel` or `toon`) overrides the level's own. Set `map.surface` and `map.light` first to dress it differently |
-| `indoors.walk(map, on, element, from, { floor, leave })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The two callbacks are kept from the first call |
+| `indoors.interior(options)` | Makes a level |
+| `indoors.show(element, map, options)` | Builds the 3D view. Wait for it with `await`. `options.quality` is `high`, `medium` or `low`. `options.art` overrides the level's own. Set `map.surface` and `map.light` first to dress it differently |
+| `indoors.walk(map, on, element, from, { floor, leave })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The two callbacks are kept from the first call. The same place in a new look keeps the walker where they stand |
 | `indoors.where()` | Where the walker is: `{ x, z, yaw }` in squares |
-| `indoors.cells`, `cellAt`, `label` | Grid coordinates |
+| `indoors.players(map, n)` | Shows the first `n` numbered starts in 3D; 0 hides them. Call it after `show` |
+| `indoors.COLOURS` | The 16 player colours |
+| `indoors.grid(map, shape)` | Shows a `'square'` or `'hex'` grid in 3D; `''` hides it. Call it after `show` |
+| `indoors.cells(map, shape)` | Every cell, as `{ col, row, x, y }` |
+| `indoors.cellAt(map, shape, x, y)` | The cell at a point |
+| `indoors.label(col, row)` | Its name, such as `12,07` |
+| `indoors.pointed(event, element)` | Where the mouse points on the floor of the 3D view, as `[x, y]` in squares |
 
-For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index.html`.
+The lists behind the menus: `indoors.KINDS`, `ERAS`, `SIZES`, `ARTS`, `NAMES` (types by place and era), `PIECES` (furniture, as `[width, height, class]`), `looks.SURFACES` and `looks.LAMPS`.
+
+In Node, `interior.js` gives you `interior` and the lists.
+
+## Add your own models
+
+The 3D scene is an ordinary three.js scene, called `world.scene`. One unit is one square: `x` runs across the map, `z` down it, and the floor is at `y = 0`.
+
+```js
+await indoors.show(view, map, { quality: 'high' });
+const { THREE, scene } = world;
+for (const { x, y } of map.spots.filter(s => s.type === 'customer')) {
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.9), new THREE.MeshStandardMaterial({ color: '#4477cc' }));
+  body.position.set(x + 0.5, 0.7, y + 0.5); // the middle of the square
+  scene.add(body);
+}
+world.draw(); // a still view is only drawn when something asks for it
+```
+
+- Your models stay in the scene when a new level is shown. Remove the old ones yourself.
+- Lamp light is stored in the room, so your models get an even light instead of each lamp's.
+- In comic, cartoon and toon your models are drawn as they are, with no ink lines or shadow. Walls and furniture still hide them.
+
+## Seeds and updates
+
+The same request always gives the same level, until the generator itself changes.
+
+| You chose | After an update |
+|---|---|
+| Place, type, era and size | Walls, rooms and spots are kept. A piece of furniture can become another make of the same size, such as a couch for a sofa |
+| Some of them, the rest left to the seed | The seed can pick something else, because the lists have grown |
+
+For a level that must never change, keep the exported JSON instead of the seed.
 
 ## Ship it offline
 
 The links have to become real files:
 
 ```sh
-cp -rL public my-game/
+cp -rL public my-game
+rm -r my-game/houses/index.html my-game/houses/models my-game/houses/textures   # the town's own page, vehicles and second set of textures
 ```
 
-The copy is about 48 MB and loads nothing from the internet. Half of it is the surface library: folders in `library/` that your levels never use can go.
+The copy is about 46 MB and loads nothing from the internet. To make it smaller, delete what your levels never use:
+
+- folders in `library/`, the largest part at 25 MB. Each is one surface.
+- `comic/`, `cel/` or `toon/`, 2 to 3 MB each, if you never use that style.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `public/interior.js` | The generator: names, sizes, layouts, furniture placing. Browser and Node |
+| `public/interior.js` | The generator: names, sizes, layouts, furniture placing, player starts. Browser and Node |
 | `public/looks.js` | What each era, surface and light looks like |
 | `public/pieces.js` | Draws every piece of furniture, and what stands on the shelves |
 | `public/view.js` | 3D scene, lamp light, quality levels |
 | `public/comic.js` | The three drawn styles: how each shades, and how it draws its lines. Loaded only when a level asks for one |
 | `public/comic/`, `cel/`, `toon/` | Each style's 22 painted tiles, and a list such as `cel.json`, which says which tile and colour each surface gets |
 | `public/walk.js` | Walking, collision, touch |
-| `public/grid.js` | Square and hex coordinates |
+| `public/grid.js` | Square and hex coordinates, and the numbered player starts |
 | `public/index.html`, `library.html` | The generator page and the surface library |
 | `public/library/` | 63 surfaces and `library.json`, which lists them |
 | `public/models/` | Furniture models (`low/` has the simple ones) and `goods.json`, the things on shelves and walls |
-| `tools/` | Scripts that make the models and surfaces, and the play-test |
+| `art-src/` | What the weapons and painted tiles were made from, with the words used |
+| `tools/` | Scripts that make the models, surfaces and tiles, and the play-test |
 
-## How a level is built
+## How it works
+
+**Building a level**
 
 1. The seed fills in whatever was not asked for.
 2. The place's layout in `LAYOUTS` draws walls, rooms, doors and stairs, then furnishes each room.
 3. The result is checked: everything reachable, no blocked doors, no empty rooms. If it fails, the next attempt uses new dice.
-4. Some furniture is swapped for another make of the same size, such as a sofa for a couch or desks for cubicles. This has its own dice, so walls, rooms and spots never depend on it.
+4. Some furniture is swapped for another make of the same size, such as a sofa for a couch or desks for cubicles.
+5. The player starts are spread out by walking distance.
 
-Every choice uses seeded dice, so adding or reordering one changes what old seeds give.
+Every choice uses seeded dice, so adding or reordering one changes what old seeds give. Steps 4 and 5 come last and cannot move a wall.
 
-## How 3D draws it
+**Drawing it in 3D**
 
 - Walls and furniture are merged into one mesh per material per 24-square block, so what is behind you is skipped.
 - Goods on shelves are instanced, in 12-square blocks. Blocks further away switch to simpler shapes.
 - Lamp light is worked out once per level and stored in the geometry. Walls block it, and any number of lamps costs the same.
 
+**The drawn styles**
+
+- Comic, cartoon and toon swap every photographed surface for one of 22 painted tiles, tinted to match.
+- The room is drawn twice, once for its colours and once for the direction each face points. A last pass finds the edges and draws the lines, or for toon the light along them.
+- Only the drawing changes. Layout, camera and lamps are the same as in realistic.
+
 ## Tests
 
 ```sh
-node test.js                 # every place, era and size, 50 seeds each, and every piece in every look (about 50 s)
+node test.js                 # every place, era and size, 50 seeds each: 27,748 maps (two to three minutes)
 node test.js 5 cave          # five seeds of one place
-python3 tools/playtest.py    # plays it in a real browser (about 95 s; needs the server, Playwright and a graphics card)
+python3 tools/playtest.py    # plays it in a real browser (about two minutes; needs the server, Playwright and a graphics card)
 ```
 
-The play-test walks to the far end of levels with real key presses, takes the stairs both ways, tries all quality levels, walks on a phone-sized touch screen, and checks that nothing comes from the internet.
+The play-test uses `http://localhost:8091/`; give another address as its argument. It:
+
+- walks to the far end of levels with real key presses, and takes the stairs both ways
+- tries every quality level and art style, both grids, and the player starts for each size
+- walks on a phone-sized touch screen
+- times the largest places, and checks that nothing comes from the internet
+
+Run it with nothing else busy: other work on the machine slows the walks and fails the speed checks.
+
+## Publishing
+
+Every push to `main` publishes https://yonk.dev/interior-map-gen/ (`.github/workflows/pages.yml`), together with the town's latest published version. So a change to the town reaches this page at its next push, not before.
+
+If the deploy step reports that no `github-pages` artifact was found, start the workflow again from the Actions tab.
 
 ## Add things
 
@@ -117,6 +216,9 @@ The play-test walks to the far end of levels with real key presses, takes the st
 - **A furniture model:** add it to `tools/props.py`, run that with and without `-- --low`, then add it to `MODELS` in `pieces.js`. Look at the low version: thinning can lose parts.
 - **A surface:** add a line to `public/library/library.json` with its group, name, ambientCG id and size in squares, then run `python3 -I tools/library.py /some/cache/folder name`.
 - **A surface theme or a light:** `SURFACES` and `LAMPS` in `looks.js`.
+
+- **An era:** add it to `ERA_LIST` and to each place in `NAMES` in `interior.js`, and to the lists there of what each era has. Give it a look in `ERA`, `JAIL`, `DEN` and `drain` in `looks.js`, its goods in `pieces.js`, and its name in `index.html`. Searching for `seventies` finds every spot.
+- **A place:** add it to `KINDS`, `SIZES` and `NAMES` in `interior.js` and write its layout in `LAYOUTS`. The office's layout also builds the bigger labs, so look there before writing a new one.
 
 `tools/goods.py` reads Kenney's kits and `tools/props.py` reads the furniture uploads from this machine's disk, so they only run where those are. The weapons' own models are in `art-src/arms/`.
 

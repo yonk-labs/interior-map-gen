@@ -1,16 +1,49 @@
 # Interior map generator
 
-Random interiors for RPGs and tactical games: shop, restaurant, home, hotel, office, library, science lab, prison, dungeon, sewer and cave, in ten eras, three sizes and four art styles: realistic, comic, 1980s cartoon and modern toon. The companion to the [town generator](https://github.com/Yonk-labs/exterior-map-gen): a town is one map, and each interior is another.
+Random interiors for RPGs and tactical games, made in the browser from a seed. Pick a place, an era and a size, then walk around in it, or export it as JSON for your game.
 
 **Try it:** https://yonk.dev/interior-map-gen/
 
 ![Eleven kinds of place](docs/images/places.jpg)
 
+## What you get
+
+| | |
+|---|---|
+| **11 places** | Shop, restaurant, home, hotel, office, library, science lab, prison, dungeon, sewer, cave |
+| **10 eras** | Medieval, castle, feudal Japan, American West, Victorian, 1950s, 1970s, 1990s, modern, future |
+| **3 sizes** | From a corner shop to a three-level dungeon up to 148 squares across |
+| **4 art styles** | Realistic, comic, 1980s cartoon, modern toon |
+| **11 surfaces, 16 lights** | Turn any place to lava, ice or marble, and light it by torch, neon or moonlight |
+| **Stairs and exits** | Every staircase says where it leads and where you arrive |
+| **Player starts** | 4, 8 or 16 numbered starts, spread as far apart as possible |
+| **People and loot** | Spots for shopkeepers, customers, guards, enemies, bosses and treasure |
+| **Views** | 3D from above, walking, a flat map, and a tactical map with line of sight |
+| **Grids** | Squares or hexes, with coordinates |
+
+The same choices and seed always give the same interior.
+
 ![The same rooms in the four art styles](docs/images/styles.jpg)
 
-## Run
+![Furniture](docs/images/furniture.jpg)
 
-It uses the town generator's code and textures, so the town must sit next to this folder and be called `houses`.
+## Use it in a game
+
+```js
+const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', size: 'small', seed: 'door-12' });
+
+map.tiles     // walls, doors, floor, cover
+map.props     // furniture
+map.exits     // the way out and the stairs
+map.players   // where each player starts
+map.spots     // where people, enemies and loot belong
+```
+
+It is plain data, so any engine can draw it. To draw it in a browser with the generator's own 3D view, see the [developer guide](docs/DEVELOPERS.md).
+
+## Run your own copy
+
+It is the companion to the [town generator](https://github.com/Yonk-labs/exterior-map-gen) and uses its code and textures. The town must sit next to this folder and be called `houses`.
 
 ```sh
 git clone https://github.com/Yonk-labs/exterior-map-gen.git houses
@@ -19,18 +52,16 @@ cd interior-map-gen
 python3 -m http.server 8091 --directory public
 ```
 
-Open `http://localhost:8091/`. No build step, and nothing is loaded from the internet.
-
-```js
-const map = indoors.interior({ kind: 'shop', name: 'Smithy', size: 'small', era: 'medieval', seed: 42 });
-```
+Open `http://localhost:8091/`. There is no build step, and nothing is loaded from the internet.
 
 ## Docs
 
-- [Guidebook](docs/GUIDE.md): every control, place, type and size, walking, links, quality
-- [Developer guide](docs/DEVELOPERS.md): using it in a game, offline copies, tests, adding things, licences
-- [Level format](docs/MAP-FORMAT.md): what a level contains
-- [Decisions](DECISIONS.md)
+| Read this | For |
+|---|---|
+| [Guidebook](docs/GUIDE.md) | Every control, place, era, style and link |
+| [Developer guide](docs/DEVELOPERS.md) | Using it in a game, all the calls, offline copies, tests, adding things, licences |
+| [Level format](docs/MAP-FORMAT.md) | What a level contains |
+| [Decisions](DECISIONS.md) | What was decided, when and why |
 
 ## License
 

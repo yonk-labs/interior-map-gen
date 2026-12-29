@@ -1,6 +1,8 @@
 # Level format
 
-What `indoors.interior()` returns and **Export JSON** saves. It is the town's map format (`houses/docs/MAP-FORMAT.md`) with rooms, furniture and exits added.
+What `indoors.interior()` returns and **Export JSON** saves: one floor of one place, as plain data. It is the town's map format (`houses/docs/MAP-FORMAT.md`) with rooms, furniture, exits and player starts added.
+
+**On this page:** [Fields](#fields) · [Tiles](#tiles) · [Exits and stairs](#exits-and-stairs) · [Player starts](#player-starts) · [Rooms and spots](#rooms-and-spots) · [Furniture](#furniture) · [What is always true](#what-is-always-true) · [Hex games](#hex-games)
 
 ```json
 {
@@ -29,12 +31,12 @@ What `indoors.interior()` returns and **Export JSON** saves. It is the town's ma
 | `width`, `height` | In squares |
 | `tiles` | `tiles[y][x]`, tile numbers below |
 | `rooms` | Named areas, walls not included. `wild: true` marks a cavern inside a dungeon |
-| `props` | Furniture: name, top left square, size, and which way it faces. The names are the keys of `indoors.PIECES`, with each one's size and `low` or `tall`. New makes get added (a `couch` where there was a `sofa`), so go by size and height for a name you do not know |
-| `exits` | Ways off this floor |
-| `spots` | Where people and things belong |
+| `props` | Furniture: name, top left square, size, and which way it faces. See [Furniture](#furniture) |
+| `exits` | Ways off this floor: the way out and the stairs. See [Exits and stairs](#exits-and-stairs) |
+| `spots` | Where people and things belong. See [Rooms and spots](#rooms-and-spots) |
 | `start` | Where you arrive from outside |
 | `spawns` | Four starting squares each for teams A and B |
-| `players` | Starting squares, player 1 first: 4, 8 or 16 by size. See Player starts |
+| `players` | Starting squares, player 1 first: 4, 8 or 16 by size. See [Player starts](#player-starts) |
 | `buildings` | Always empty; kept so town code can read the map |
 | `attempt` | How many layouts were thrown away before this one |
 | `art` | `"comic"`, `"cel"` or `"toon"`, and only if it was asked for. It changes nothing else in the level |
@@ -59,9 +61,31 @@ Interiors use these of the town's tiles. Use the names from `tileNames` rather t
 
 Everything else is floor. `WALKABLE` and `lineOfSight(tiles, x0, y0, x1, y1)` from `houses/public/town.js` work on these maps as they are.
 
-## Exits
+## Exits and stairs
 
-`to` is `"out"` or the number of the floor the stairs lead to; `up: true` marks stairs that go up. `stand` is where to put someone who arrives through that exit: coming from floor 0 to floor 1, look on floor 1 for the exit with `to: 0`.
+Every way off a floor is in `exits`:
+
+```json
+{ "x": 20, "y": 2, "to": 1, "up": true, "stand": { "x": 20, "y": 3, "turn": 0 } }
+```
+
+| Field | Meaning |
+|---|---|
+| `x`, `y` | The square to step on |
+| `to` | `"out"` for the way out, or the number of the floor the stairs lead to |
+| `up` | `true` for stairs that go up |
+| `stand` | Where to put someone who arrives through this exit, and which way they face |
+
+To take the stairs from floor 0 to floor 1, make floor 1 and look there for the exit with `to: 0`. Its `stand` is where you arrive.
+
+## Player starts
+
+`players` is a list of `[x, y]` squares, player 1 first, on every floor. Its length is how many players the place supports: small 4, medium 8, large 16.
+
+- **One player:** always player 1, who stands on `start`, just inside the way in.
+- **More players:** use the first N. Each is as far as possible from the ones before, on foot and through walls, so any number is well spread.
+
+`spawns.A` and `spawns.B` are still there for two teams.
 
 ## Rooms and spots
 
@@ -81,14 +105,18 @@ Everything else is floor. `WALKABLE` and `lineOfSight(tiles, x0, y0, x1, y1)` fr
 
 `customer`, `worker`, `prisoner`, `bed` and the `boss` of an office, library or lab are often on a chair, sofa or bed: seat the character there. `loot` can be in a chest. Those squares hold furniture, so they are not open floor.
 
-## Player starts
+## Furniture
 
-`players` is a list of `[x, y]` squares, player 1 first, on every floor. Its length is how many players the place supports: small 4, medium 8, large 16.
+Each entry in `props` has a `piece` name. `indoors.PIECES` lists all 118 with their size and class:
 
-- **One player:** always player 1, who stands on `start`, just inside the way in.
-- **More players:** use the first N. Each is as far as possible from the ones before, on foot and through walls, so any number is well spread.
+| Class | Meaning |
+|---|---|
+| `low` | Blocks the way, but you can see over it: tables, beds, counters |
+| `tall` | Blocks the way and the view: shelves, wardrobes, pillars |
+| `stairs` | Stairs up or down |
+| `flat`, `wall`, `ceiling` | Rugs, pictures and lamps. They block nothing |
 
-`spawns.A` and `spawns.B` are still there for two teams.
+New makes get added over time, such as a `couch` where there was a `sofa`. For a name you do not know, go by its size and class.
 
 ## What is always true
 
