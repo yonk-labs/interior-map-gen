@@ -29,7 +29,7 @@
   <label>Era <select id="era"></select></label>
   <label>Surface <select id="surface"></select></label>
   <label>Light <select id="light"></select></label>
-  <label>Art <select id="art"><option value="realistic">Realistic</option><option value="comic">Comic</option></select></label>
+  <label>Art <select id="art"><option value="realistic">Realistic</option><option value="comic">Comic</option><option value="cel">Cartoon (1980s cel)</option><option value="toon">Toon (modern)</option></select></label>
   <label>Seed <input id="seed" type="number" min="0" value="7"></label>
   <button id="next">New interior</button>
   <label id="floorBox">Floor <select id="floor"></select></label>
@@ -219,7 +219,7 @@ $('save').onclick = () => {
 };
 // ?kind=shop&name=Blacksmith&size=small or ?kind=cave&era=west&seed=3&level=1&surface=lava&light=torch&view=3d&walk=1&grid=hex opens a specific interior.
 const asked = new URLSearchParams(location.search);
-if (/^comic/.test(asked.get('era'))) { asked.set('art', 'comic'); asked.set('era', asked.get('era').slice(5) || 'seventies'); } // the town's inked eras
+const town = indoors.drawnEra(asked.get('era')); if (town) { asked.set('era', town[0]); asked.set('art', town[1]); } // the town's drawn eras
 for (const k of ['kind', 'era', 'size', 'seed', 'surface', 'light', 'art', 'view', 'grid', 'quality']) if (asked.has(k)) $(k).value = asked.get(k);
 crowd = Math.max(0, Math.trunc(+asked.get('players')) || 0);
 types();

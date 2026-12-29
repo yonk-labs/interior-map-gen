@@ -66,7 +66,7 @@ const SIZES = {
 };
 const SIZE_LIST = ['small', 'medium', 'large'];
 const PLAYERS = { small: 4, medium: 8, large: 16 }; // how many each size has room for
-const ARTS = ['realistic', 'comic'];
+const ARTS = ['realistic', 'comic', 'cel', 'toon'];
 // The size of this map. Floors of one building pass o.b, so they all come out the same.
 const area = (o, d = o) => { const [a, b, c, e] = (byName(SIZES, o) || SIZES[o.kind])[o.size]; return [d.int(a, b), c && d.int(c, e)]; };
 
@@ -1118,10 +1118,12 @@ const known = (value, list) => { if (list.includes(value)) return value; if (val
 const whole = seed => Number.isSafeInteger(Math.trunc(+seed)) && seed !== '' ? Math.trunc(+seed) : Math.floor(dice(seed).rand() * 1e9);
 
 // kind, era, size and name (Blacksmith, Diner...) are optional: the seed picks what is left out.
+// The town's own names for its drawn eras: comic, comicmedieval, comicfuture, cel (its 1980s cartoon, the same city as comic) and toon.
+const drawnEra = era => /^comic/.test(era) ? [era.slice(5) || 'seventies', 'comic'] : era === 'cel' ? ['seventies', 'cel'] : era === 'toon' ? ['modern', 'toon'] : null;
 const STANDING = ['enemy', 'guard', 'keeper', 'shooter'];
 function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
   seed = whole(seed);
-  if (/^comic/.test(era)) [era, art] = [era.slice(5) || 'seventies', 'comic']; // the town's own names for its inked eras: comic, comicmedieval, comicfuture
+  if (drawnEra(era)) [era, art] = drawnEra(era);
   art = known(art, ARTS); // how it is drawn. Never changes the layout, and is left out of the map unless asked for
   const top = dice(seed, 'place'); // anything not asked for is picked from the seed
   const sold = Object.keys(NAMES).filter(k => Object.values(NAMES[k]).flat().includes(name)); // a name alone is enough to say what kind of place it is
@@ -1162,11 +1164,11 @@ function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
     const taken = new Set(p.spots.map(s => s.y * W + s.x));
     for (const q of p.props) if (!['flat', 'wall', 'ceiling'].includes(PIECES[q.piece][2])) for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) taken.add(y * W + x);
     return { seed, era, kind, size, name, level, levels, attempt, underground: UNDERGROUND.includes(kind), width: W, height: p.H, tiles: p.tiles, buildings: [], rooms: p.rooms, props: p.props, exits: p.exits, spots: p.spots, start: p.start,
-      spawns: { A: near(p.start, 4), B: near(far, 4) }, players: starts(p, clear.filter(c => !taken.has(c.y * W + c.x)), PLAYERS[size]), ...(art === 'comic' && { art }) };
+      spawns: { A: near(p.start, 4), B: near(far, 4) }, players: starts(p, clear.filter(c => !taken.has(c.y * W + c.x)), PLAYERS[size]), ...(ARTS.indexOf(art) > 0 && { art }) };
   }
   throw new Error(`no layout for ${kind}/${era}/${seed}/${level}`);
 }
 
-const api = { interior, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, ARTS, DIRS };
+const api = { interior, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, ARTS, drawnEra, DIRS };
 if (node) module.exports = api; else window.indoors = api;
 })();

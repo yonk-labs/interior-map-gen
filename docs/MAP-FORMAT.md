@@ -37,7 +37,7 @@ What `indoors.interior()` returns and **Export JSON** saves. It is the town's ma
 | `players` | Starting squares, player 1 first: 4, 8 or 16 by size. See Player starts |
 | `buildings` | Always empty; kept so town code can read the map |
 | `attempt` | How many layouts were thrown away before this one |
-| `art` | `"comic"`, and only if it was asked for. It changes nothing else in the level |
+| `art` | `"comic"`, `"cel"` or `"toon"`, and only if it was asked for. It changes nothing else in the level |
 | `surface`, `light` | Only in exports: the page's choices, empty for the era's own |
 | `tileNames` | Only in exports: the name of each tile number |
 

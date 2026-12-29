@@ -1,5 +1,8 @@
-// The comic look: drawn surfaces, flat colour, one hard shadow, halftone dots in the shade and ink outlines.
-// view.js loads this the first time a level has art: 'comic'. Three steps per frame: the room is drawn as flat colour plus
+// The drawn looks. All have drawn surfaces and one shadow, and differ in how they shade and outline:
+//   comic  flat colour, a hard shadow, halftone dots in the shade and black ink lines
+//   cel    a 1980s television cartoon: lit paint, shadow paint, even brown-black lines and a little film grain
+//   toon   a modern stylised game: soft bright light, blue shade, light on every edge and lines in a darker shade of the colour itself
+// view.js loads this the first time a level is drawn. Three steps per frame: the room is drawn as flat colour plus
 // a second picture that says which way each pixel faces, then both are turned into the finished page.
 // Shadows and dots belong to the room, not to the screen, so nothing slides about while you walk.
 const SUN = [-0.5, 0.8, 0.36]; // where the hard shadow comes from: up, left and in front
@@ -19,7 +22,7 @@ const VERTEX = `
     #ifdef GOODS
       vPaint = mix( color, tint, part.x );
     #endif
-    #ifdef GRADED // the builder darkens walls towards the floor; flat colour has none of that
+    #if defined( GRADED ) && ! defined( TOON ) // the builder darkens walls towards the floor; flat colour has none of that
       vec3 a = abs( normal ); if ( a.y < max( a.x, a.z ) ) vPaint /= 0.6 + 0.4 * min( 1.0, max( 0.0, position.y ) / 1.3 );
     #endif
     vPaint = pow( max( vPaint, 0.0 ), vec3( 1.0 / 2.2 ) );
@@ -50,6 +53,9 @@ const FRAGMENT = `
       vec2 w = vec2( i == -1 ? 1.0 - f.x : i == 2 ? f.x : 1.0, j == -1 ? 1.0 - f.y : j == 2 ? f.y : 1.0 );
       sum += w.x * w.y * step( texture( shadow, at + vec2( i, j ) / shadowSize ).r + 0.0004, vShadow.z );
     }
+    #ifdef TOON
+      return smoothstep( 0.1, 0.9, sum / 9.0 );
+    #endif
     float edge = max( fwidth( sum / 9.0 ), 0.04 ); return smoothstep( 0.5 - edge, 0.5 + edge, sum / 9.0 );
   }
   void main() {
@@ -60,6 +66,22 @@ const FRAGMENT = `
     #ifndef UNLIT
       vec3 lamp = vLamp * max( dot( n, normalize( vFrom + vec3( 0.0, 1e-4, 0.0 ) ) ), 0.0 ), light = vSoft + lamp, hue = light / max( max( light.r, light.g ), max( light.b, 1e-3 ) );
       float level = dot( light, vec3( 0.3, 0.59, 0.11 ) ), turned = dot( n, sun );
+    #if defined( CEL )
+      // Three paints, mixed once each: lit, half lit and dark. A brushed edge between them, no dots.
+      float shade = n.y < -0.5 ? 0.0 : max( smoothstep( 0.02, -0.02, turned ), shadowed() );
+      c *= mix( vec3( 1.0 ), hue, 0.4 ) * ( n.y > 0.7 ? 1.0 : n.y < -0.5 ? 0.84 : turned > 0.42 ? 1.0 : 0.88 );
+      c *= mix( vec3( 0.8, 0.77, 0.88 ), vec3( 1.0 ), smoothstep( 0.27, 0.33, level ) ) * mix( vec3( 0.72, 0.68, 0.84 ), vec3( 1.0 ), smoothstep( 0.1, 0.15, level ) );
+      c *= mix( vec3( 1.0 ), vec3( 0.66, 0.62, 0.8 ), shade );
+      c = mix( vec3( dot( c, vec3( 0.3, 0.59, 0.11 ) ) ), c, 1.22 ) * 1.22; c = mix( c, 1.0 - 0.2 * exp( ( 0.8 - c ) / 0.2 ), step( 0.8, c ) );
+    #elif defined( TOON )
+      // Soft light that turns blue in the shade, brighter towards the top, with a glow where a shape turns away from you.
+      float shade = n.y < -0.5 ? 0.0 : max( smoothstep( 0.35, -0.25, turned ), shadowed() ), top = n.y > 0.7 ? 1.0 : mix( 0.86, 1.06, clamp( vAt.y / 2.2, 0.0, 1.0 ) );
+      vec3 eye = normalize( cameraPosition - vAt );
+      c *= mix( vec3( 1.0 ), hue, 0.45 ) * top * mix( vec3( 0.5, 0.5, 0.74 ), vec3( 1.1, 1.06, 1.0 ), smoothstep( 0.0, 0.62, level ) );
+      c *= mix( vec3( 1.0 ), vec3( 0.64, 0.68, 0.9 ), shade );
+      c += c * 0.45 * pow( 1.0 - clamp( dot( n, eye ), 0.0, 1.0 ), 3.0 ) * step( abs( n.y ), 0.7 );
+      c = mix( vec3( dot( c, vec3( 0.3, 0.59, 0.11 ) ) ), c, 1.2 ) * 1.08; c = mix( c, 1.0 - 0.3 * exp( ( 0.7 - c ) / 0.3 ), step( 0.7, c ) ); // the brightest colours roll off, or they would turn neon
+    #else
       // Three flat tones of lamp light. Dots carry one tone into the next, as in print.
       float dim = 1.0 - smoothstep( 0.24, 0.46, level ), dark = 1.0 - smoothstep( 0.07, 0.2, level );
       float shade = n.y < -0.5 ? 0.0 : max( smoothstep( 0.03, -0.03, turned ), shadowed() );
@@ -68,6 +90,7 @@ const FRAGMENT = `
       c *= mix( 1.0, 0.8, dots( n, dim ) ) * mix( 1.0, 0.62, dots( n, dark ) ) * mix( 1.0, 0.86, step( 0.98, dim ) ) * mix( 1.0, 0.7, step( 0.98, dark ) );
       c *= mix( vec3( 1.0 ), vec3( 0.73, 0.745, 0.86 ), shade ) * ( 1.0 - 0.09 * shade * dots( n, 0.3 ) );
       c = mix( vec3( dot( c, vec3( 0.3, 0.59, 0.11 ) ) ), c, 1.16 ) * 1.12; // printer's colours
+    #endif
     #endif
     outColour = vec4( c, 1.0 );
     outFace = vec4( n * 0.5 + 0.5, vKind );
@@ -81,7 +104,7 @@ const PAGE = `
     vec3 p = place( at ), n = normalize( turn * ( f.xyz * 2.0 - 1.0 ) );
     float away = flat_ > 0.5 ? 1.0 : max( -p.z, 0.05 ), dense = scale / away; // pixels per square here
     float wide = ratio * clamp( 0.6 + dense / 300.0, 0.8, 1.5 ), step_ = 0.012 + 1.4 / dense, line = 0.0;
-    float creased = smoothstep( 9.0, 34.0, dense / ratio ), panel = 0.6 * smoothstep( 40.0, 130.0, dense / ratio );
+    float creased = smoothstep( 9.0, 34.0, dense / ratio ), panel = 0.6 * smoothstep( 40.0, 130.0, dense / ratio ), bent = 0.0;
     for ( int i = 0; i < taps; i ++ ) {
       float a = float( i ) * 2.39996 + 0.4, r = wide * ( 0.8 + 0.8 * float( i ) / float( taps ) ), w = 1.0 - 0.45 * float( i ) / float( taps ); // a small spiral
       vec2 o = at + vec2( cos( a ), sin( a ) ) * r * px;
@@ -91,14 +114,26 @@ const PAGE = `
       vec3 q = place( o ) - p, m = normalize( turn * ( g.xyz * 2.0 - 1.0 ) );
       float gap = min( abs( dot( q, n ) ), abs( dot( q, m ) ) ); // off the plane of both: a real step, however steeply the floor runs away
       float s = smoothstep( step_, step_ * 2.0, gap );
+      #ifdef TOON
+        bent += w * ( 1.0 - s ) * smoothstep( 0.9, 0.4, dot( n, m ) ) * ( dot( q, n ) < 0.0 ? 1.0 : -1.0 ); // an edge that sticks out, or a corner that goes in
+      #else
       s = max( s, 0.8 * creased * smoothstep( 0.42, 0.2, dot( n, m ) ) );
       float other = abs( f.a - g.a ); s = max( s, panel * step( 0.014, min( other, 1.0 - other ) ) );
+      #endif
       line += w * s;
     }
     line = clamp( line / float( taps ) * 3.0, 0.0, 1.0 ) * mix( 0.55, 1.0, smoothstep( 5.0, 30.0, dense / ratio ) );
     float mist = fog.z > 0.0 && d < 1.0 ? floor( smoothstep( fog.x, fog.y, away ) * 5.0 + 0.5 ) / 5.0 : 0.0;
     float a = max( c.a, line );
-    outColour = vec4( mix( mix( c.rgb * vec3( 1.0, 0.99, 0.965 ), ink, line ), fogColour, mist ) * a, a );
+    #if defined( CEL )
+      vec3 drawn = mix( c.rgb * vec3( 1.02, 0.99, 0.94 ), ink, line ) + ( fract( sin( dot( floor( gl_FragCoord.xy / ratio ), vec2( 12.99, 78.23 ) ) ) * 43758.5 ) - 0.5 ) * 0.035;
+    #elif defined( TOON )
+      bent *= creased / float( taps ) * 2.2;
+      vec3 drawn = mix( c.rgb * ( 1.0 + clamp( bent, -0.3, 0.5 ) ) + 0.05 * clamp( bent, 0.0, 1.0 ), c.rgb * c.rgb * vec3( 0.42, 0.36, 0.46 ), line * 0.7 );
+    #else
+      vec3 drawn = mix( c.rgb * vec3( 1.0, 0.99, 0.965 ), ink, line );
+    #endif
+    outColour = vec4( mix( drawn, fogColour, mist ) * a, a );
   }`;
 // Smooths stair-stepped lines: a pixel on a hard edge is mixed with its neighbours along the edge.
 const SMOOTH = `
@@ -114,34 +149,39 @@ const SMOOTH = `
     float l = dot( wide.rgb, vec3( 0.3, 0.59, 0.11 ) ); outColour = l < lo || l > hi ? near : wide;
   }`;
 
-export default async function comic(world) {
-  const { THREE, renderer, scene } = world, { tiles, surfaces } = await fetch('comic/comic.json').then(r => { if (!r.ok) throw new Error('comic/comic.json is missing'); return r.json(); });
+const INK = { comic: '#071422', cel: '#1c0f16', toon: '#000000' };
+
+export default function comic(world) {
+  const { THREE, renderer, scene } = world, books = {}; // each style's own list of tiles and colours
+  let style;
+  const load = async name => { books[name] ||= await fetch(`${name}/${name}.json`).then(r => { if (!r.ok) throw new Error(`${name}/${name}.json is missing`); return r.json(); }); };
   const loader = new THREE.TextureLoader(), made = new Map(), coming = new Map(), drawn = new Map(), rgb = hex => new THREE.Vector3(...new THREE.Color(hex).convertLinearToSRGB().toArray());
   const sun = new THREE.Vector3(...SUN).normalize(), shared = { shadow: { value: null }, shadowFrom: { value: new THREE.Matrix4() }, shadowSize: { value: 0 }, dotSize: { value: 5 }, sun: { value: sun } };
   const picture = name => {
     if (!drawn.has(name)) {
       let t;
-      coming.set(name, new Promise(done => { t = loader.load(`comic/${name}.jpg`, () => done(), undefined, () => done(name)); })); // a name means it failed
+      coming.set(name, new Promise(done => { t = loader.load(`${name}.jpg`, () => done(), undefined, () => done(name)); })); // a name means it failed
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
       drawn.set(name, t);
     }
     return drawn.get(name);
   };
-  // A surface by the name the rest of the code uses. comic.json says which drawing and colour stand in for it.
+  // A surface by the name the rest of the code uses. The style's list says which drawing and colour stand in for it.
   function material(name) {
-    if (made.has(name)) return made.get(name);
+    const id = `${style} ${name}`, { tiles, surfaces } = books[style];
+    if (made.has(id)) return made.get(id);
     const [tile, colour] = surfaces[name] || [null, PLAIN[name] || '#ffffff'], paint = rgb(colour || '#ffffff');
     if (tile && colour) paint.divide(rgb(tiles[tile][1])); // the drawing's own colour is taken out first
-    const m = new THREE.ShaderMaterial({ name, glslVersion: THREE.GLSL3, vertexColors: true, side: THREE.DoubleSide, vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { ...shared, tile: { value: tile && picture(tile) }, paint: { value: paint } } });
-    for (const [key, on] of [['TILED', tile], ['UNLIT', UNLIT.includes(name)], ['GRADED', !EVEN.includes(name)], ['GOODS', name === 'goods']]) if (on) m.defines[key] = '';
-    made.set(name, m);
+    const m = new THREE.ShaderMaterial({ name, glslVersion: THREE.GLSL3, vertexColors: true, side: THREE.DoubleSide, vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { ...shared, tile: { value: tile && picture(`${style}/${tile}`) }, paint: { value: paint } } });
+    for (const [key, on] of [['TILED', tile], ['UNLIT', UNLIT.includes(name)], ['GRADED', !EVEN.includes(name)], ['GOODS', name === 'goods'], [style.toUpperCase(), true]]) if (on) m.defines[key] = '';
+    made.set(id, m);
     return m;
   }
   // Waits for every drawing, also those an earlier level asked for. Failed ones are forgotten, so the next level fetches them again.
   async function ready() {
     const lost = (await Promise.all(coming.values())).filter(Boolean);
     for (const name of lost) { for (const [k, m] of made) if (m.uniforms.tile.value === drawn.get(name)) made.delete(k); drawn.delete(name); coming.delete(name); }
-    if (lost.length) throw new Error(`comic/${lost[0]}.jpg is missing`);
+    if (lost.length) throw new Error(`${lost[0]}.jpg is missing`);
   }
 
   const target = (options) => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, ...options });
@@ -149,8 +189,8 @@ export default async function comic(world) {
   room.textures[1].minFilter = room.textures[1].magFilter = THREE.NearestFilter;
   const cast = target({ depthBuffer: true, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
   const px = { value: new THREE.Vector2() }, flat = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending, vertexShader: 'out vec2 at; void main() { at = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }' });
-  const finish = flat(PAGE, { colour: { value: room.textures[0] }, face: { value: room.textures[1] }, depth: { value: room.depthTexture }, unproject: { value: new THREE.Matrix4() }, turn: { value: new THREE.Matrix3() }, px, ink: { value: rgb('#071422') }, fogColour: { value: rgb('#0c0d10') }, fog: { value: new THREE.Vector3() }, ratio: { value: 1 }, flat_: { value: 0 }, scale: { value: 1 }, taps: { value: 12 } });
-  const smooth = Object.assign(flat(SMOOTH, { page: { value: page.texture }, depth: { value: room.depthTexture }, px }), { depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true }), sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), finish), desk = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), size = new THREE.Vector2();
+  const paper = { colour: { value: room.textures[0] }, face: { value: room.textures[1] }, depth: { value: room.depthTexture }, unproject: { value: new THREE.Matrix4() }, turn: { value: new THREE.Matrix3() }, px, ink: { value: rgb('#071422') }, fogColour: { value: rgb('#0c0d10') }, fog: { value: new THREE.Vector3() }, ratio: { value: 1 }, flat_: { value: 0 }, scale: { value: 1 }, taps: { value: 12 } }, finishes = Object.fromEntries(Object.keys(INK).map(k => [k, Object.assign(flat(PAGE, { ...paper, ink: { value: rgb(INK[k]) } }), { defines: { [k.toUpperCase()]: '' } })]));
+  const smooth = Object.assign(flat(SMOOTH, { page: { value: page.texture }, depth: { value: room.depthTexture }, px }), { depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true }), sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), smooth), desk = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), size = new THREE.Vector2();
   sheet.frustumCulled = false; desk.add(sheet);
   const straight = renderer.render.bind(renderer), blocker = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }), lamp = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
   let level, around;
@@ -171,7 +211,7 @@ export default async function comic(world) {
   function render(camera) {
     const guests = scene.children.filter(o => o !== level.group && o.visible && !o.isLight); // the grid, and what other programs add: not inked, no shadow
     guests.forEach(o => { o.visible = false; });
-    const u = finish.uniforms, low = level.quality === 'low', near = camera.isPerspectiveCamera && camera.position.y < 3, whole = Math.max(level.width, level.height) * 0.75 + 2;
+    const u = paper, low = level.quality === 'low', near = camera.isPerspectiveCamera && camera.position.y < 3, whole = Math.max(level.width, level.height) * 0.75 + 2;
     if (shared.shadowSize.value) { // sharp around the walker; the whole level from above
       const [x, z, reach] = near && whole > 18 ? [camera.position.x, camera.position.z, 18] : [level.width / 2, level.height / 2, whole];
       if (!around || around.reach !== reach || Math.hypot(around.x - x, around.z - z) > 5) shadows(x, z, reach);
@@ -184,7 +224,7 @@ export default async function comic(world) {
     u.ratio.value = ratio; u.flat_.value = camera.isOrthographicCamera ? 1 : 0; u.scale.value = camera.projectionMatrix.elements[5] * size.y / 2; u.taps.value = low ? 6 : 12;
     u.unproject.value.copy(camera.projectionMatrixInverse); u.turn.value.setFromMatrix4(camera.matrixWorldInverse); u.fog.value.set(scene.fog.near, scene.fog.far, camera.isPerspectiveCamera ? 1 : 0);
     renderer.setRenderTarget(room); straight(scene, camera);
-    sheet.material = finish; renderer.setRenderTarget(page); straight(desk, eye);
+    sheet.material = finishes[level.style]; renderer.setRenderTarget(page); straight(desk, eye);
     sheet.material = smooth; renderer.setRenderTarget(null); straight(desk, eye); // leaves the room's depth behind, so walls hide the guests
     guests.forEach(o => { o.visible = true; });
     if (!guests.length) return;
@@ -196,10 +236,10 @@ export default async function comic(world) {
   renderer.render = (what, camera) => level && what === scene && world.group === level.group && !renderer.getRenderTarget() ? render(camera) : straight(what, camera);
 
   return {
-    material, ready,
-    scale: name => surfaces[name]?.[2] || tiles[surfaces[name]?.[0]]?.[0], // squares per repeat
-    enter(group, map, quality) {
-      level = { group, width: map.width, height: map.height, quality }; around = null;
+    material, ready, load, use(name) { style = name; }, // load it first
+    scale: name => { const { tiles, surfaces } = books[style]; return surfaces[name]?.[2] || tiles[surfaces[name]?.[0]]?.[0]; }, // squares per repeat
+    enter(group, map, quality, style) {
+      level = { style, group, width: map.width, height: map.height, quality }; around = null;
       const wide = { high: 4096, medium: 2048, low: 0 }[quality], samples = quality === 'low' ? 0 : 4;
       shared.shadowSize.value = wide; if (wide && cast.width !== wide) cast.setSize(wide, wide);
       if (room.samples !== samples) { room.samples = samples; room.dispose(); }

@@ -10,7 +10,7 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', size: 'small', era:
 
 - Leave anything out and the seed picks it. A `name` alone is enough to say what kind of place it is.
 - A seed can be a number or any text, so a door's id works.
-- `art: 'comic'` marks the level to be drawn in ink. The layout stays the same. The town's `comic`, `comicmedieval` and `comicfuture` work as an `era` too.
+- `art: 'comic'`, `'cel'` or `'toon'` says how the level is drawn. The layout stays the same. The town's `comic`, `comicmedieval`, `comicfuture`, `cel` and `toon` work as an `era` too.
 - An unknown kind, era or size is reported in the console and picked by the seed instead. An unknown `name` only labels the level.
 - It also runs in Node: `require('./public/interior.js').interior({ ... })`.
 - The result is described in [MAP-FORMAT.md](MAP-FORMAT.md). A large dungeon takes just under a second to build, so allow for a short fade.
@@ -46,7 +46,7 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', size: 'small', era:
 
 | Call | What it does |
 |---|---|
-| `indoors.show(element, map, options)` | Builds the 3D view. `options.quality` is `high`, `medium` or `low`. `options.art` (`comic` or `realistic`) overrides the level's own. Set `map.surface` and `map.light` first to dress it differently |
+| `indoors.show(element, map, options)` | Builds the 3D view. `options.quality` is `high`, `medium` or `low`. `options.art` (`realistic`, `comic`, `cel` or `toon`) overrides the level's own. Set `map.surface` and `map.light` first to dress it differently |
 | `indoors.walk(map, on, element, from, { floor, leave })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The two callbacks are kept from the first call |
 | `indoors.where()` | Where the walker is: `{ x, z, yaw }` in squares |
 | `indoors.cells`, `cellAt`, `label` | Grid coordinates |
@@ -71,7 +71,8 @@ The copy is about 48 MB and loads nothing from the internet. Half of it is the s
 | `public/looks.js` | What each era, surface and light looks like |
 | `public/pieces.js` | Draws every piece of furniture, and what stands on the shelves |
 | `public/view.js` | 3D scene, lamp light, quality levels |
-| `public/comic.js`, `comic/` | The comic look: ink shaders, 22 painted tiles, and `comic.json`, which says which tile and colour each surface gets. Loaded only when a level asks for it |
+| `public/comic.js` | The three drawn styles: how each shades, and how it draws its lines. Loaded only when a level asks for one |
+| `public/comic/`, `cel/`, `toon/` | Each style's 22 painted tiles, and a list such as `cel.json`, which says which tile and colour each surface gets |
 | `public/walk.js` | Walking, collision, touch |
 | `public/grid.js` | Square and hex coordinates |
 | `public/index.html`, `library.html` | The generator page and the surface library |
@@ -108,7 +109,8 @@ The play-test walks to the far end of levels with real key presses, takes the st
 
 - **A shop type:** add its name to `NAMES` and its furniture to `STOCK` in `interior.js`, then what it sells to `BY_NAME` in `pieces.js`.
 - **Another make of a piece:** add it to `PIECES` with the same size and height class, to `MAKES` and its eras to `MADE` in `interior.js`, and draw it in `DRAW` in `pieces.js`. A piece is a few boxes and shapes that look full, not separate items.
-- **A comic surface:** describe the tile in `art-src/comic/prompts.json`, paint it with any image model, list the surfaces it stands in for under `TILES` in `tools/comic.py`, then run `python3 -I tools/comic.py /folder/with/pngs name`. That makes it seamless and rewrites `public/comic/comic.json`.
+- **A drawn surface:** describe the tile in `art-src/comic/prompts.json`, paint it with any image model, list the surfaces it stands in for under `TILES` in `tools/comic.py`, then run `python3 -I tools/comic.py comic /folder/with/pngs name`. That makes it seamless and rewrites `public/comic/comic.json`. Add it to `SHEETS` too, and repaint its sheet for the other styles as below.
+- **Another drawn style:** `python3 -I tools/comic.py sheets /some/folder` writes the comic tiles as six sheets. Have an image model repaint each in the new style with the layout kept (`art-src/cel/prompts.json` shows how to ask), save them as `sheet0.png` to `sheet5.png`, add the style to `STYLES` in `tools/comic.py` and run `python3 -I tools/comic.py STYLE /that/folder`. Then add it to `ARTS` in `interior.js`, to the page's Art menu, and to `INK` and the shaders in `comic.js`.
 - **A size:** change `SIZES` in `interior.js`.
 - **A thing for the shelves:** add it to `tools/goods.py`, run `blender -b --python tools/goods.py`, then name it in one of the lists at the top of `pieces.js`.
 - **A weapon:** describe it in `ARMS` in `tools/arms.py` and run `tools/arms.py name` (15 Meshy credits). If words alone get it wrong, describe a side view in `DRAWN` and run `tools/arms.py --draw name` first (4 credits). Look at the result, then list it with a size in `tools/goods.py`. Use plain descriptions, not brand names.
@@ -126,7 +128,7 @@ The play-test walks to the far end of levels with real key presses, takes the st
 | Surfaces | CC0, from ambientCG (`public/library/SOURCES.txt`) |
 | Furniture models | Made for this project with Meshy |
 | Weapons | Made for this project with Meshy, from words alone (`art-src/arms/made.json` has the words, date and task of each) |
-| Comic floors and walls | Made for this project with GPT Image (`art-src/comic/prompts.json` has the words) |
+| Comic, cartoon and toon floors and walls | Made for this project with GPT Image (`prompts.json` in `art-src/comic/`, `cel/` and `toon/` has the words) |
 | Food, garden tools | CC0, from Kenney |
 | Other goods, such as hand tools and boxes | Drawn for this project in `tools/goods.py` |
 | The town's code | MIT, from the [town generator](https://github.com/Yonk-labs/exterior-map-gen) |

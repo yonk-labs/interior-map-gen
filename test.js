@@ -1,7 +1,7 @@
 // node test.js [seeds per kind, era and size, default 50] [one kind] [one size] [one era].
 // Without a kind, everything runs, split over several processes.
 const assert = require('assert');
-const { interior, litFrom, PIECES, KINDS, ERAS, SIZES, NAMES, DIRS } = require('./public/interior.js');
+const { interior, litFrom, PIECES, KINDS, ERAS, SIZES, NAMES, DIRS, ARTS } = require('./public/interior.js');
 const { T, WALKABLE, lineOfSight } = require('./public/houses/town.js');
 
 const SEEDS = +process.argv[2] || 50, only = process.argv[3], sizes = process.argv[4] ? [process.argv[4]] : SIZES, eras = process.argv[5] ? [process.argv[5]] : ERAS, stats = {};
@@ -119,12 +119,15 @@ for (const size of SIZES) for (let seed = 0; seed < 40; seed++) {
   if (size !== 'small') assert(rooms.some(r => r.type === 'test chamber' && props.some(q => q.piece === 'apparatus' && inside(r, q))), `lab ${size} ${seed}: no test chamber`);
   assert.strictEqual(interior({ name: 'Library', size, seed }).kind, 'library');
 }
-// Comic is a way of drawing: it never changes the layout, and only a map that asked for it says so. The town's inked eras are their base era in comic.
+// Comic, cel and toon are ways of drawing: they never change the layout, and only a map that asked for one says so. The town's drawn eras are their base era in that style.
 for (const kind of KINDS) for (const era of ERAS) {
-  const plain = interior({ kind, era, size: 'small', seed: 3 }), { art, ...rest } = interior({ kind, era, size: 'small', seed: 3, art: 'comic' });
-  assert(!('art' in plain) && art === 'comic', `${kind}/${era}: art is ${art}`); assert.deepStrictEqual(rest, plain, `${kind}/${era}: comic changes the layout`);
+  const plain = interior({ kind, era, size: 'small', seed: 3 }); assert(!('art' in plain), `${kind}/${era}: art was not asked for`);
+  for (const style of ARTS.slice(1)) {
+    const { art, ...rest } = interior({ kind, era, size: 'small', seed: 3, art: style });
+    assert(art === style, `${kind}/${era}: art is ${art}, not ${style}`); assert.deepStrictEqual(rest, plain, `${kind}/${era}: ${style} changes the layout`);
+  }
 }
-for (const [town, era] of [['comic', 'seventies'], ['comicmedieval', 'medieval'], ['comicfuture', 'future']]) assert.deepStrictEqual(interior({ kind: 'home', era: town, seed: 3 }), interior({ kind: 'home', era, art: 'comic', seed: 3 }), town);
+for (const [town, era, art] of [['comic', 'seventies', 'comic'], ['comicmedieval', 'medieval', 'comic'], ['comicfuture', 'future', 'comic'], ['cel', 'seventies', 'cel'], ['toon', 'modern', 'toon']]) assert.deepStrictEqual(interior({ kind: 'home', era: town, seed: 3 }), interior({ kind: 'home', era, art, seed: 3 }), town);
 // Every piece turns up somewhere, and feudal Japan keeps its own furniture.
 {
   const met = new Set(), gather = (o, list = met) => { for (let level = 0, n = 1; level < n; level++) { const m = interior({ ...o, level }); n = m.levels; for (const q of m.props) list.add(q.piece); } return list; };
@@ -170,14 +173,18 @@ for (const [n, m] of Object.entries(arms)) assert(m.task && m.prompt && fs.exist
 assert.deepStrictEqual([...converter.matchAll(/^([A-Z]+) = '([^']*%s[^']*)'/gm)].map(m => m[1]), ['KENNEY', 'ARMS'], 'goods come from Kenney (CC0) and our own weapons only');
 const goods = require('./public/models/goods.json'), simple = require('./public/models/goods-low.json'), hung = new Set(), size = name => { assert(goods[name], `no ${name} in goods.json`); return [0, 1, 2].map(k => { let lo = 1e9, hi = -1e9; for (let i = k; i < goods[name].v.length; i += 3) { lo = Math.min(lo, goods[name].v[i]); hi = Math.max(hi, goods[name].v[i]); } return (hi - lo) / 1000; }); }, measured = {};
 assert.deepStrictEqual(Object.keys(goods), Object.keys(simple), 'the same goods at both detail levels');
-const inked = require('./public/comic/comic.json'), undrawn = new Set(Object.keys(library).filter(k => !inked.surfaces[k]));
-for (const k in inked.tiles) assert(fs.existsSync(`${__dirname}/public/comic/${k}.jpg`), `comic: no tile ${k}`);
-for (const [k, [, main]] of Object.entries(inked.tiles)) { const c = [1, 3, 5].map(i => parseInt(main.slice(i, i + 2), 16)); assert(Math.max(...c) < Math.min(...c) * 2.6 || !Object.values(inked.surfaces).some(([t, tint]) => t === k && /^#/.test(tint)), `comic: ${k} is too strongly coloured to tint; its greys would come out the opposite colour`); }
-for (const [k, [tile]] of Object.entries(inked.surfaces)) assert(tile === null || inked.tiles[tile], `comic: ${k} wants a tile called ${tile}`);
+const styles = Object.fromEntries(ARTS.slice(1).map(k => [k, require(`./public/${k}/${k}.json`)])), undrawn = new Set();
+const drawn = m => { for (const k in styles) if (!styles[k].surfaces[m]) undrawn.add(`${k}: ${m}`); };
+Object.keys(library).forEach(drawn);
+for (const [style, { tiles, surfaces }] of Object.entries(styles)) {
+  for (const k in tiles) assert(fs.existsSync(`${__dirname}/public/${style}/${k}.jpg`), `${style}: no tile ${k}`);
+  for (const [k, [, main]] of Object.entries(tiles)) { const c = [1, 3, 5].map(i => parseInt(main.slice(i, i + 2), 16)); assert(Math.max(...c) < Math.min(...c) * 2.6 || !Object.values(surfaces).some(([t, tint]) => t === k && /^#/.test(tint)), `${style}: ${k} is too strongly coloured to tint; its greys would come out the opposite colour`); }
+  for (const [k, [tile]] of Object.entries(surfaces)) assert(tile === null || tiles[tile], `${style}: ${k} wants a tile called ${tile}`);
+}
 const missing = new Set(), use = (id, [m, tint]) => {
   assert(/^#[0-9a-f]{3,6}$/i.test(tint), `${id}: bad tint ${m} ${tint}`);
   if (!library[m] && !['glow', 'fire', 'paint', 'leaf', 'checker', 'glass'].includes(m) && !town.includes(m)) missing.add(m);
-  if (!['glow', 'fire', 'paint', 'leaf', 'checker', 'glass'].includes(m) && !inked.surfaces[m]) undrawn.add(m);
+  if (!['glow', 'fire', 'paint', 'leaf', 'checker', 'glass'].includes(m) ) drawn(m);
 };
 assert.deepStrictEqual(Object.keys(DRAW).sort(), Object.keys(PIECES).sort(), 'every piece has a drawing');
 const looksTried = [...['shop', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave'].flatMap(k => ERAS.map(e => [k, e, {}])),
@@ -212,6 +219,6 @@ for (const [kind, era, pick] of looksTried) {
   }
 }
 assert.deepStrictEqual([...missing], [], 'surfaces that do not exist');
-assert.deepStrictEqual([...undrawn], [], 'surfaces comic has no drawing for');
+assert.deepStrictEqual([...undrawn], [], 'surfaces a style has no drawing for');
 for (const name in library) for (const f of ['color.jpg', 'normal.jpg', 'orm.jpg', 'ball.jpg', ...(library[name][4]?.glow ? ['glow.jpg'] : [])]) assert(require('fs').existsSync(`${__dirname}/public/library/${name}/${f}`), `${name}: no ${f}`);
 console.log(`looks      ${Object.keys(DRAW).length} pieces drawn in ${looksTried.length} looks · ${hung.size} of ${Object.keys(goods).length} goods used · ${Object.keys(library).length} surfaces complete`);

@@ -103,12 +103,13 @@ async def main():
             spot = await tab.evaluate("JSON.stringify(indoors.where())")
             await tab.select_option('#light', 'torch'); await tab.wait_for_function(READY); await tab.wait_for_timeout(200)
             check(spot == await tab.evaluate("JSON.stringify(indoors.where())"), 'changing the light while walking keeps your place')
-            # Comic and back, where you stand.
-            still, layout = tab.locator('#view3d'), 'JSON.stringify([level.tiles, level.props])'; await tab.wait_for_timeout(300); real, was = await still.screenshot(), await tab.evaluate(layout)
-            await tab.select_option('#art', 'comic'); await tab.wait_for_function(READY); await tab.wait_for_timeout(300); ink = await still.screenshot()
-            check(ink != real and spot == await tab.evaluate("JSON.stringify(indoors.where())") and was == await tab.evaluate(layout), 'comic redraws the same rooms from where you stand')
-            await tab.wait_for_timeout(300); drawn = await tab.evaluate("world.renderer.info.render.frame"); await tab.wait_for_timeout(500); check(drawn == await tab.evaluate("world.renderer.info.render.frame"), 'a still view in comic draws nothing')
-            await tab.select_option('#art', 'realistic'); await tab.wait_for_function(READY); await tab.wait_for_timeout(300); check(real == await still.screenshot(), 'turning comic off brings back exactly the same picture')
+            # Each drawn style and back, where you stand.
+            still, layout = tab.locator('#view3d'), 'JSON.stringify([level.tiles, level.props])'; await tab.wait_for_timeout(300); real, was = await still.screenshot(), await tab.evaluate(layout); seen = {real}
+            for art in ('comic', 'cel', 'toon'):
+                await tab.select_option('#art', art); await tab.wait_for_function(READY); await tab.wait_for_timeout(300); ink = await still.screenshot()
+                check(ink not in seen and spot == await tab.evaluate("JSON.stringify(indoors.where())") and was == await tab.evaluate(layout), f'{art} redraws the same rooms from where you stand'); seen.add(ink)
+                await tab.wait_for_timeout(300); drawn = await tab.evaluate("world.renderer.info.render.frame"); await tab.wait_for_timeout(500); check(drawn == await tab.evaluate("world.renderer.info.render.frame"), f'a still view in {art} draws nothing')
+            await tab.select_option('#art', 'realistic'); await tab.wait_for_function(READY); await tab.wait_for_timeout(300); check(real == await still.screenshot(), 'realistic again brings back exactly the same picture')
             await tab.wait_for_timeout(300); drawn = await tab.evaluate("world.renderer.info.render.frame"); await tab.wait_for_timeout(700)
             check(drawn == await tab.evaluate("world.renderer.info.render.frame"), 'a still view draws nothing')
             await tab.evaluate("document.activeElement.blur()"); await tab.keyboard.press('Escape'); await tab.wait_for_timeout(300)
@@ -216,10 +217,10 @@ async def main():
             await browser.close()
 
         jobs = [controls(), quality(), comic(), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11), stairs('library', 'large', 'victorian', 4), stairs('lab', 'large', 'future', 4),
-                cross('shop', 'small', 'west', 4), cross('shop', 'medium', 'modern', 4, 'Gun Range'), cross('shop', 'large', 'modern', 4, 'Hardware Store'), cross('shop', 'large', 'modern', 4, 'Clothing Store'), cross('shop', 'small', 'comicmedieval', 4, 'Tailor'), cross('office', 'medium', 'comicfuture', 4), cross('shop', 'medium', 'comic', 4, 'Record Store'), cross('restaurant', 'large', 'fifties', 2), cross('prison', 'large', 'modern', 4), cross('library', 'small', 'japan', 2), cross('lab', 'small', 'medieval', 1), cross('sewer', 'medium', 'modern', 3), explore('dungeon', 'large', 'medieval', 6)]
+                cross('shop', 'small', 'west', 4), cross('shop', 'medium', 'modern', 4, 'Gun Range'), cross('shop', 'large', 'modern', 4, 'Hardware Store'), cross('shop', 'large', 'modern', 4, 'Clothing Store'), cross('shop', 'small', 'comicmedieval', 4, 'Tailor'), cross('office', 'medium', 'comicfuture', 4), cross('home', 'medium', 'cel', 4), cross('shop', 'medium', 'toon', 4, 'Clothing Store'), cross('shop', 'medium', 'comic', 4, 'Record Store'), cross('restaurant', 'large', 'fifties', 2), cross('prison', 'large', 'modern', 4), cross('library', 'small', 'japan', 2), cross('lab', 'small', 'medieval', 1), cross('sewer', 'medium', 'modern', 3), explore('dungeon', 'large', 'medieval', 6)]
         for r in await asyncio.gather(*map(taking_turns, jobs), return_exceptions=True):
             if isinstance(r, Exception): problems.append(f'{type(r).__name__}: {str(r)[:300]}')
-        for place in (('dungeon', 'large', 'castle', 3, 'hex'), ('office', 'large', 'modern', 3), ('library', 'large', 'modern', 7), ('lab', 'large', 'medieval', 2), ('cave', 'large', 'west', 3), ('shop', 'large', 'modern', 3, '', '', 'Clothing Store'), ('office', 'large', 'modern', 3, '', 'comic'), ('lab', 'large', 'medieval', 2, '', 'comic')): await smooth(*place)
+        for place in (('dungeon', 'large', 'castle', 3, 'hex'), ('office', 'large', 'modern', 3), ('library', 'large', 'modern', 7), ('lab', 'large', 'medieval', 2), ('cave', 'large', 'west', 3), ('shop', 'large', 'modern', 3, '', '', 'Clothing Store'), ('office', 'large', 'modern', 3, '', 'comic'), ('lab', 'large', 'medieval', 2, '', 'comic'), ('office', 'large', 'modern', 3, '', 'cel'), ('lab', 'large', 'medieval', 2, '', 'toon')): await smooth(*place)
     print('\n'.join('ok    ' + d for d in done)); print('\n'.join('FAIL  ' + x for x in problems))
     sys.exit(bool(problems))
 

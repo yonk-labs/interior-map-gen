@@ -142,7 +142,7 @@ function bake(THREE, group, light) {
 // Source: https://github.com/mrdoob/three.js/blob/r188/src/renderers/shaders/ShaderChunk/lights_fragment_begin.glsl.js
 const surfaces = new Map(), pending = [];
 let plain = false; // medium and low quality: colour textures only
-let comic, inked = false; // comic.js, loaded when first asked for, and whether this level is drawn that way
+let comic, inked = false; // comic.js, loaded when first asked for, and whether this level is drawn: comic, cel or toon
 function lampLit(material) {
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'attribute vec3 litSoft, litLamp, litFrom; varying vec3 vSoft, vLamp, vFrom;\n' + shader.vertexShader
@@ -422,8 +422,9 @@ function lay(THREE, list = [], light, quality) {
 async function show(el, map, own) {
   const turn = ++latest;
   await prepare(el);
-  if (map.art === 'comic' || own?.art === 'comic') comic ||= await (await import('./comic.js')).default(world);
-  const { THREE, scene } = world, drawn = (own?.art || map.art) === 'comic', L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), quality = ['low', 'medium'].includes(L.quality) ? L.quality : 'high', wanted = new Map(), modelled = new Map();
+  const art = own?.art || map.art, drawn = indoors.ARTS.indexOf(art) > 0; // anything but realistic
+  if (drawn) { comic ||= (await import('./comic.js')).default(world); await comic.load(art); }
+  const { THREE, scene } = world, L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), quality = ['low', 'medium'].includes(L.quality) ? L.quality : 'high', wanted = new Map(), modelled = new Map();
   const against = p => { const a = p.turn * Math.PI / 2; return map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL; }; // its back to a wall
   if (!drawn) for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, noise(p.x, p.y, map.seed), !against(p), map.kind); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
   L.quality = quality;
@@ -433,7 +434,7 @@ async function show(el, map, own) {
   // An indoor square is half a town square, so textures cover twice as many squares.
   const outdoors = { ...SCALE }, group = new THREE.Group(), leaves = [];
   const finish = (B, name) => Object.assign(B.build(), { name });
-  plain = quality !== 'high'; inked = drawn;
+  plain = quality !== 'high'; inked = drawn; if (drawn) comic.use(art);
   try {
     for (const k in SCALE) SCALE[k] *= 1.7;
     for (const k in stock) SCALE[k] = stock[k][3];
@@ -499,7 +500,7 @@ async function show(el, map, own) {
   world.group = group;
   scene.add(group);
   world.comic = false; // the town's own comic era has another pass
-  if (drawn) comic.enter(group, map, quality); else comic?.leave();
+  if (drawn) comic.enter(group, map, quality, art); else comic?.leave();
   scene.background = new THREE.Color('#0c0d10');
   scene.environment = environment(THREE, world.renderer, '#c8ccd4', '#a8a8a8');
   scene.environmentIntensity = 1.2;

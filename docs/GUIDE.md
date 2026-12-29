@@ -34,7 +34,7 @@ Open `http://localhost:8091/`. To reach it from a phone on the same network, use
 | Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1970s, 1990s, Modern, Future | Building style, furniture, goods, lamps |
 | Surface | Era's own, or 11 themes | What walls, floor and rock are made of |
 | Light | Era's own, or 16 kinds | Colour, strength and lamp fitting |
-| Art | Realistic, Comic | How it is drawn, see below |
+| Art | Realistic, Comic, Cartoon, Toon | How it is drawn, see below |
 | Seed | any number | Which interior you get |
 | Floor | one entry per floor | Buildings count up, dungeons and caves count down |
 | View | 3D, Map, Tactical | See below |
@@ -128,13 +128,19 @@ Walk onto stairs to change floor. Ordinary doors swing open as you come near. Th
 
 The **Surface library** link opens every one of the 63 materials in a sample room, under any light.
 
-## Comic
+## Art styles
 
-![The same rooms, realistic and comic](images/comic.jpg)
+![The same rooms, realistic, comic, cartoon and toon](images/styles.jpg)
 
-- **Art: Comic** draws any place in ink: outlines, flat colours in two tones, dots in the shadows and painted floors and walls.
-- It is separate from the era, so there is a medieval comic, a future comic and so on. It works from above and when walking.
-- The town's own comic eras are understood in links: `era=comic` (the 1970s), `era=comicmedieval` and `era=comicfuture`.
+| Art | What it looks like |
+|---|---|
+| Realistic | Photographed surfaces and real-looking lamp light |
+| Comic | Ink outlines, flat colours in two tones and dots in the shadows |
+| Cartoon (1980s cel) | A Saturday morning cartoon: painted backgrounds, even brown-black outlines, purple shadows and a little film grain |
+| Toon (modern) | A modern stylised game: chunky hand-painted surfaces, soft bright light, lit edges and no black outlines |
+
+- The style is separate from the era, so there is a medieval cartoon, a future toon and so on. All of them work from above and when walking.
+- The town's own drawn eras are understood in links: `era=comic` and `era=cel` (both the 1970s), `era=comicmedieval`, `era=comicfuture` and `era=toon` (modern).
 
 ## Grid coordinates
 
@@ -170,7 +176,7 @@ Every control works in the address:
 | `size` | `small medium large` |
 | `seed` | a number |
 | `level` | floor, from 0 |
-| `art` | `realistic comic` |
+| `art` | `realistic comic cel toon` |
 | `surface`, `light` | a name from the lists above; a paper lantern is `paper` |
 | `view` | `3d map tactical` |
 | `quality` | `auto high medium low` |
