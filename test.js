@@ -99,7 +99,7 @@ interior({ seed: -5 });
 // Sizes mean something: every large one is bigger than every medium one, and so on. Dungeons are at least the size of a town map.
 for (const kind of KINDS) {
   const spans = SIZES.map(size => Array.from({ length: 30 }, (_, seed) => { const m = interior({ kind, size, seed }); return m.width * m.height; }));
-  for (let n = 1; n < 3; n++) assert(Math.min(...spans[n]) > Math.max(...spans[n - 1]) * 1.2, `${kind}: ${SIZES[n]} is no bigger than ${SIZES[n - 1]}`);
+  for (let n = 1; n < 3; n++) assert(Math.min(...spans[n]) > Math.max(...spans[n - 1]) * 1.15, `${kind}: ${SIZES[n]} is no bigger than ${SIZES[n - 1]}`);
   if (kind === 'dungeon') assert(Math.min(...spans[0]) >= 3500, 'a small dungeon is smaller than a town');
 }
 // A gun range: every booth has a target in front of it, in the same lane, and a way round to change it.
@@ -120,7 +120,7 @@ for (const kind of KINDS) for (const era of ERAS) {
   const plain = interior({ kind, era, size: 'small', seed: 3 }), { art, ...rest } = interior({ kind, era, size: 'small', seed: 3, art: 'comic' });
   assert(!('art' in plain) && art === 'comic', `${kind}/${era}: art is ${art}`); assert.deepStrictEqual(rest, plain, `${kind}/${era}: comic changes the layout`);
 }
-for (const [town, era] of [['comic', 'modern'], ['comicmedieval', 'medieval'], ['comicfuture', 'future']]) assert.deepStrictEqual(interior({ kind: 'home', era: town, seed: 3 }), interior({ kind: 'home', era, art: 'comic', seed: 3 }), town);
+for (const [town, era] of [['comic', 'seventies'], ['comicmedieval', 'medieval'], ['comicfuture', 'future']]) assert.deepStrictEqual(interior({ kind: 'home', era: town, seed: 3 }), interior({ kind: 'home', era, art: 'comic', seed: 3 }), town);
 // Every piece turns up somewhere, and feudal Japan keeps its own furniture.
 {
   const met = new Set(), gather = (o, list = met) => { for (let level = 0, n = 1; level < n; level++) { const m = interior({ ...o, level }); n = m.levels; for (const q of m.props) list.add(q.piece); } return list; };

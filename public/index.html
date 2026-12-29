@@ -64,7 +64,7 @@
 <script>if (typeof T === 'undefined' || !window.indoors) document.body.innerHTML = '<p style="padding:2rem;font:1.1rem system-ui">This page uses files from the town generator. Put the <b>houses</b> project next to this folder (git clone https://github.com/Yonk-labs/exterior-map-gen.git ../houses) and reload.</p>';</script>
 <script>
 const $ = id => document.getElementById(id), S = 18, ctx = $('map').getContext('2d');
-const NAMES = { home: 'Home', lab: 'Science lab', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', nineties: '1990s' }, title = v => NAMES[v] || v[0].toUpperCase() + v.slice(1);
+const NAMES = { home: 'Home', lab: 'Science lab', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', seventies: '1970s', nineties: '1990s' }, title = v => NAMES[v] || v[0].toUpperCase() + v.slice(1);
 let level, hover = null, built, cameFrom;
 
 for (const [el, list] of [[$('kind'), indoors.KINDS], [$('size'), indoors.SIZES], [$('era'), indoors.ERAS]]) {
@@ -210,7 +210,7 @@ $('save').onclick = () => {
 };
 // ?kind=shop&name=Blacksmith&size=small or ?kind=cave&era=west&seed=3&level=1&surface=lava&light=torch&view=3d&walk=1&grid=hex opens a specific interior.
 const asked = new URLSearchParams(location.search);
-if (/^comic/.test(asked.get('era'))) { asked.set('art', 'comic'); asked.set('era', asked.get('era').slice(5) || 'modern'); } // the town's inked eras
+if (/^comic/.test(asked.get('era'))) { asked.set('art', 'comic'); asked.set('era', asked.get('era').slice(5) || 'seventies'); } // the town's inked eras
 for (const k of ['kind', 'era', 'size', 'seed', 'surface', 'light', 'art', 'view', 'grid', 'quality']) if (asked.has(k)) $(k).value = asked.get(k);
 types();
 if (asked.has('name')) $('name').value = asked.get('name');

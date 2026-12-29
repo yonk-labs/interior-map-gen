@@ -1,6 +1,6 @@
 # Interior map generator
 
-Random interiors for RPGs and tactical games: shop, restaurant, home, hotel, office, library, science lab, prison, dungeon, sewer and cave, in nine eras, three sizes and two art styles, realistic or comic. The companion to the [town generator](https://github.com/Yonk-labs/exterior-map-gen): a town is one map, and each interior is another.
+Random interiors for RPGs and tactical games: shop, restaurant, home, hotel, office, library, science lab, prison, dungeon, sewer and cave, in ten eras, three sizes and two art styles, realistic or comic. The companion to the [town generator](https://github.com/Yonk-labs/exterior-map-gen): a town is one map, and each interior is another.
 
 **Try it:** https://yonk.dev/interior-map-gen/
 

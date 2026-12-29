@@ -31,7 +31,7 @@ Open `http://localhost:8091/`. To reach it from a phone on the same network, use
 | Place | Shop, Restaurant, Home, Hotel, Office, Library, Science lab, Prison, Dungeon, Sewer, Cave | The layout rules |
 | Type | Depends on place and era, such as Blacksmith or Bank | Name, stock and furniture |
 | Size | Small, Medium, Large | Floor area and number of floors |
-| Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1990s, Modern, Future | Building style, furniture, goods, lamps |
+| Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1970s, 1990s, Modern, Future | Building style, furniture, goods, lamps |
 | Surface | Era's own, or 11 themes | What walls, floor and rock are made of |
 | Light | Era's own, or 16 kinds | Colour, strength and lamp fitting |
 | Art | Realistic, Comic | How it is drawn, see below |
@@ -69,11 +69,12 @@ Anything left on random or Any is picked by the seed. Surface, Light, Art, Quali
 | American West | General Store, Blacksmith, Barber, Outfitter | Saloon | Boarding House | Bank | Reading Room | Assay Office | Jail | Abandoned Mine |
 | Victorian | Shop, Grocery, Foundry, Tailor | Pub | Hotel | Town Hall, Bank | Library, Athenaeum | Laboratory | Prison | Catacombs |
 | 1950s | Grocery, General Store, Barber, Gas Station, Clothing Store | Diner | Motel | Office | Public Library | Atomic Laboratory | Prison | Fallout Shelter |
+| 1970s | Grocery, Pharmacy, Pawn Shop, Record Store, Gas Station, Clothing Store | Diner, Cocktail Bar | Motel | Office | Public Library | Research Laboratory | Prison | Bunker |
 | 1990s | Video Rental, Arcade, Mall, Grocery, Clothing Store | Coffee Shop, Diner | Hotel | Office | Public Library, School Library | Research Laboratory, Genetics Laboratory | Prison | Sealed Laboratory |
 | Modern | Market, Grocery, Garage, Weapons Shop, Hardware Store, Gun Range, Clothing Store | Diner, Cocktail Bar | Hotel | Office, Bank | Public Library, University Library | Research Laboratory, University Laboratory | Prison | Bunker |
 | Future | Depot, Fabricator, Market, Outfitter | Cantina | Hotel | Council | Data Archive | Bio Laboratory | Security | Derelict Station |
 
-![The same restaurant in nine eras](images/eras.jpg)
+![A restaurant in ten eras](images/eras.jpg)
 
 ![Shops](images/shops.jpg)
 
@@ -132,7 +133,7 @@ The **Surface library** link opens every one of the 63 materials in a sample roo
 
 - **Art: Comic** draws any place in ink: outlines, flat colours in two tones, dots in the shadows and painted floors and walls.
 - It is separate from the era, so there is a medieval comic, a future comic and so on. It works from above and when walking.
-- The town's own comic eras are understood in links: `era=comic` (modern rooms for now, there is no 1970s interior yet), `era=comicmedieval` and `era=comicfuture`.
+- The town's own comic eras are understood in links: `era=comic` (the 1970s), `era=comicmedieval` and `era=comicfuture`.
 
 ## Grid coordinates
 
@@ -164,7 +165,7 @@ Every control works in the address:
 |---|---|
 | `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave` |
 | `name` | a type from the table above |
-| `era` | `medieval castle japan west victorian fifties nineties modern future` |
+| `era` | `medieval castle japan west victorian fifties seventies nineties modern future` |
 | `size` | `small medium large` |
 | `seed` | a number |
 | `level` | floor, from 0 |

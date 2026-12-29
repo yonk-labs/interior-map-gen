@@ -312,14 +312,14 @@ function leaf(B, L, map, kind) {
     for (let n = 0; n < 6; n++) B.box(...(beam && n % 5 ? ['glow', '#ff6a4c'] : m), 0.04 + n * (w - 0.08) / 5, 0.03, 0, n % 5 ? 0.045 : 0.08, h - 0.03, n % 5 ? 0.045 : 0.07);
     return B.box(...m, w - 0.1, 0.82, 0, 0.16, 0.2, 0.1);
   }
-  const iron = map.kind === 'sewer' || (map.underground && ['modern', 'fifties', 'nineties', 'future'].includes(map.era)), out = kind === 'out';
+  const iron = map.kind === 'sewer' || (map.underground && ['modern', 'fifties', 'seventies', 'nineties', 'future'].includes(map.era)), out = kind === 'out';
   const m = iron ? ['paint', '#6c7674'] : L.style === 'asian' ? ['paint', '#f0e6cc'] : L.style === 'future' ? ['composite', '#e4ecf4'] : L.wood, e = iron ? ['paint', '#4c5452'] : L.dark;
   B.box(...m, w / 2, 0.02, 0, w, h, 0.06);
   if (L.style === 'asian' && !iron) { for (const x of [0.03, 0.31, 0.58, w - 0.03]) B.box(...e, x, 0.02, 0, 0.05, h, 0.08); for (const y of [0.02, 0.5, 1, 1.45, h - 0.04]) B.box(...e, w / 2, y, 0, w, 0.05, 0.08); }
   else if (L.style === 'rustic' && !iron) for (const y of [0.3, 1.4]) B.box('paint', '#3c3a38', w / 2 - 0.08, y, 0, w - 0.18, 0.08, 0.09);
   else if (L.strip) B.box('glow', out ? '#7cffb0' : L.strip, w / 2, 1, 0, 0.5, 0.05, 0.075);
   else for (const y of [0.16, 1]) B.box(...e, w / 2, y, 0, 0.6, 0.66, 0.07);
-  if (out && ['modern', 'nineties', 'fifties'].includes(map.era)) B.box('glow', '#d8ecf8', w / 2, 1.02, 0, 0.56, 0.62, 0.08);
+  if (out && ['modern', 'nineties', 'fifties', 'seventies'].includes(map.era)) B.box('glow', '#d8ecf8', w / 2, 1.02, 0, 0.56, 0.62, 0.08);
   B.shape('paint', '#c8a860', shapes.ball[0], w - 0.09, 0.95, 0, 0.09, 0.09, 0.2);
 }
 

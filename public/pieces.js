@@ -13,7 +13,7 @@ const MODELS = {
   longtable: { medieval: ['tablewood', 1.9, 0.85], castle: ['tablewood', 1.9, 0.85], west: ['tablewood', 1.9, 0.85] },
   bench: { modern: ['benchmodern', 1.85], nineties: ['benchmodern', 1.85] },
 };
-const ARMS = ['Weapons Shop', 'Gun Range'];
+const ARMS = ['Weapons Shop', 'Gun Range'], MID = ['fifties', 'seventies'];
 function model(piece, era, name, r, free, kind) {
   if (piece === 'shelf' && ['library', 'lab'].includes(kind)) return null; // the made ones come with groceries
   const m = usual(piece, era, name, r);
@@ -48,7 +48,7 @@ const WARES = {
   japan: [['teapot', ['#3c3430', '#5c7c6c', '#a8442c', '#2c4458']], ['vase', ['#e8e4d8', '#3c5c84', '#5c7c6c', '#a8442c']], ['crock', EARTH], ['sack', SACKS], ['cloth', LINEN], ['bottle', ['#e8e4d8', '#3c5c4c', '#6c4424']]],
   west: [['tin', ['#a84c34', '#c8a050', '#4c6c5c', '#d8c8a4']], ['bottle', GLASSY], ['jar', ['#a83c2c', '#c87c2c', '#6c3c5c']], ['sack', SACKS], ['boot', LEATHER], ['hat', LEATHER], ['cloth', LINEN], ['oillamp'], ['pan'], ['crock', EARTH]],
   victorian: [['jar', ['#a83c2c', '#c87c2c', '#6c3c5c', '#5c7c3c']], ['bottle', GLASSY], ['tin', ['#7c2c30', '#2c4c3c', '#c8a050', '#2c3c5c']], ['packet', ['#7c2c30', '#2c4c3c', '#c8a050']], ['teapot', ['#e8e4d8', '#3c5c84', '#6c3430']], ['hat', ['#28242a', '#4c3c34']], ['honey'], ['wine-red'], ['loaf']],
-  fifties: TINNED, modern: TINNED, nineties: TINNED,
+  fifties: TINNED, seventies: TINNED, modern: TINNED, nineties: TINNED,
   future: [['canister', COOL], ['packet', COOL], ['carton', COOL], ['spray', COOL], ['jar', ['#38c8e0', '#70e080']]],
   kitchen: [['pot'], ['pan'], ['mug'], ['bottle', GLASSY], ['crock', EARTH], ['jar', ['#a83c2c', '#c87c2c', '#5c7c3c']], ['sack', SACKS]],
   office: [['carton', ['#c8a878', '#8c98a4', '#b8b0a0']], ['packet', ['#4c6c94', '#7c2c30', '#8c98a4']]],
@@ -58,6 +58,8 @@ const LABWARE = [['canister', COOL], ['jar', ['#70e080', '#38c8e0', '#f0d040']],
 const REAGENTS = [['jar', FLUID], ['jar', FLUID], ['bottle', [...GLASSY, '#d8e4e8']], ['bottle', FLUID]];
 const BY_NAME = {
   'Hardware Store': SHED, Garage: SHED, Bunker: VAULT, 'Fallout Shelter': VAULT, 'Sealed Laboratory': LABWARE,
+  Pharmacy: [['bottle', [...GLASSY, '#d8e4e8']], ['jar', ['#e8e4d8', '#c87c2c', '#4c88a8']], ['packet', LABELS], ['packet', LABELS], ['carton', LABELS], ['spray', PAINTS]],
+  'Pawn Shop': [['toolbox', PAINTS], ['drill', PAINTS], ['vase', EARTH], ['teapot', EARTH], ['oillamp'], ['hat', LEATHER], ['boot', LEATHER], ['helmet', PAINTS], ['pan'], ['canister', PAINTS]],
   Smithy: WORKS, Forge: WORKS, Blacksmith: WORKS, Foundry: WORKS, Armory: WORKS,
 };
 for (const name of ARMS) BY_NAME[name] = [['ammo', AMMO], ['ammo', AMMO], ['ammo', AMMO], ['ammocan', ['#5c6440', '#4c5038', '#8c8060']], ['carton', ['#34383c', '#5c6440']], ['helmet', ['#5c6440', '#34383c', '#8c8060']], ['grenade']];
@@ -93,7 +95,7 @@ function gunWall(q, guns, y0, rows, z, w = 1.84) {
   }
 }
 const RIFLES = [['ak'], ['m4'], ['barrett'], ['benelli'], ['carbine'], ['autoshotgun'], ['hunting'], ['pump'], ['uzi'], ['smg']], BLASTERS = ['blaster', 'blaster2', 'blaster3'].map(n => [n, ['#e8eef4', '#303844', '#d87830', '#5c7c94']]);
-const LONG = { modern: RIFLES, nineties: [['pump'], ['m4'], ['ak'], ['benelli'], ['uzi']], fifties: [['winchester'], ['shotgun'], ['hunting']], west: [['winchester'], ['shotgun']], victorian: [['shotgun'], ['winchester']], future: BLASTERS };
+const LONG = { modern: RIFLES, nineties: [['pump'], ['m4'], ['ak'], ['benelli'], ['uzi']], fifties: [['winchester'], ['shotgun'], ['hunting']], seventies: [['hunting'], ['shotgun'], ['winchester'], ['pump']], west: [['winchester'], ['shotgun']], victorian: [['shotgun'], ['winchester']], future: BLASTERS };
 const PISTOLS = ['eagle', 'm1911', 'compact', 'service'], HERALD = ['#8c2430', '#2c4a7c', '#2c5c3c', '#c08c2c', '#3c3440'];
 const flat = { pitch: -Math.PI / 2 }; // lying down, its top away from you
 const kit = (q, name, size) => [name, { size, tint: tone(q, ['#e8b020', '#1c7c8c', '#c83c2c', '#3c7c3c']) }];
@@ -122,7 +124,7 @@ const GEAR = {
   alembic(q, x, y, z) { const c = ['paint', '#b8703c']; q.shape(...q.L.metal, q.geo.barrel, x - 0.08, y + 0.03, z, 0.2, 0.06, 0.2); q.shape(...c, q.geo.ball, x - 0.08, y + 0.17, z, 0.24, 0.24, 0.24); q.shape(...c, q.geo.cone, x - 0.08, y + 0.34, z, 0.16, 0.18, 0.16); q.tube(...c, [x - 0.08, y + 0.39, z], [x + 0.17, y + 0.2, z], 0.022, 0.014); flask(q, x + 0.18, y, z, 0.15, true); },
   screen(q, x, y, z) {
     if (q.L.strip) { q.box(...q.L.dark, x, y, z, 0.3, 0.03, 0.1); q.box('glow', '#1c5c7c', x, y + 0.05, z, 0.46, 0.3, 0.012); for (let i = 0; i < 5; i++) q.box('glow', '#8cf4ff', x - 0.16 + i * 0.08, y + 0.08, z - 0.01, 0.04, 0.05 + q.r() * 0.18, 0.004); return; }
-    if (q.era === 'fifties') { q.box('paint', '#5c7068', x, y, z, 0.36, 0.34, 0.32); q.shape('glow', '#3cc470', q.geo.disc, x, y + 0.21, z - 0.165, 0.19, 0.19, 0.01); for (let i = 0; i < 4; i++) q.shape(...INK, q.geo.disc, x - 0.12 + i * 0.08, y + 0.06, z - 0.165, 0.04, 0.04, 0.02); return; }
+    if (MID.includes(q.era)) { q.box('paint', '#5c7068', x, y, z, 0.36, 0.34, 0.32); q.shape('glow', '#3cc470', q.geo.disc, x, y + 0.21, z - 0.165, 0.19, 0.19, 0.01); for (let i = 0; i < 4; i++) q.shape(...INK, q.geo.disc, x - 0.12 + i * 0.08, y + 0.06, z - 0.165, 0.04, 0.04, 0.02); return; }
     const old = q.era === 'nineties'; q.box('paint', old ? '#d8d0bc' : '#24262a', x, y + (old ? 0 : 0.08), z + (old ? 0.04 : 0.08), 0.44, old ? 0.36 : 0.3, old ? 0.34 : 0.03); q.box('glow', old ? '#4c90a8' : '#a8d4e8', x, y + (old ? 0.06 : 0.1), z + (old ? -0.135 : 0.06), 0.38, 0.25, 0.01); if (!old) q.box(...INK, x, y, z + 0.09, 0.14, 0.1, 0.05);
     q.box('paint', old ? '#d0c8b4' : '#34363a', x, y, z - 0.19, 0.36, 0.02, 0.12);
   },
@@ -158,11 +160,17 @@ const cup = (q, x, y, z) => { const c = tone(q, ['#f4f0e4', ...q.L.cloth]); q.sh
 // A computer of its day, facing whoever sits on the -z side.
 function screenOn(q, x, y, z) {
   if (q.L.strip) { q.box('glow', '#5ff0ff', x, y + 0.1, z, 0.7, 0.36, 0.015); q.box('glow', '#1c5c7c', x, y + 0.005, z - 0.3, 0.5, 0.01, 0.16); return; }
+  if (MID.includes(q.era)) { q.box('paint', tone(q, ['#4c6c64', '#b8482c', '#d8c8a0']), x, y, z - 0.12, 0.42, 0.15, 0.34); q.box(...INK, x, y + 0.15, z - 0.05, 0.4, 0.05, 0.08); q.box('paint', '#f4f0e0', x, y + 0.15, z - 0.02, 0.28, 0.17, 0.02); return; } // a typewriter
   if (q.era === 'nineties') { q.box('paint', '#d8d0bc', x, y, z + 0.02, 0.46, 0.36, 0.36); q.box('glow', '#4c90a8', x, y + 0.06, z - 0.165, 0.36, 0.24, 0.01); }
   else { q.box(...INK, x, y, z + 0.04, 0.2, 0.02, 0.14); q.box(...INK, x, y, z + 0.05, 0.05, 0.12, 0.03); q.box(...INK, x, y + 0.07, z + 0.02, 0.58, 0.24, 0.03); q.box('glow', '#a8d4e8', x, y + 0.09, z, 0.54, 0.2, 0.008); }
   q.box('paint', q.era === 'nineties' ? '#d0c8b4' : '#34363a', x, y, z - 0.29, 0.42, 0.022, 0.15);
 }
 
+// A record in its sleeve, facing s (1: front). plain: only its edge shows.
+function sleeve(q, x, y, z, s, plain) {
+  const c = tone(q, ['#c4602c', '#7c8434', '#d8a030', '#8c2c2c', '#2c5470', '#e8dcc0', '#3a2c28', '#6c3c5c']); q.box('paint', c, x, y, z, 0.33, 0.33, 0.02); if (plain) return;
+  const d = tone(q, ['#f4ead0', '#e0a030', '#c84c2c', '#28242a']), k = q.r(); if (k < 0.5) q.shape('paint', d, q.geo.disc, x, y + 0.17, z + s * 0.012, 0.22, 0.22, 0.006); else for (let i = 0; i < 3; i++) q.box('paint', i % 2 ? c : d, x, y + 0.05 + i * 0.08, z + s * 0.012, 0.33, 0.05, 0.006);
+}
 const DRAW = {
   // Tables and seats
   table(q) {
@@ -229,9 +237,9 @@ const DRAW = {
     if (q.r() < 0.7) { q.box('paint', tone(q, SPINES), -x * 1.1, 0.515, -0.1, 0.17, 0.035, 0.23); q.box('paint', tone(q, SPINES), -x * 1.05, 0.55, -0.1, 0.15, 0.03, 0.2); } else cup(q, -x, 0.515, -0.08);
   },
   dresser(q) { // drawers under a mirror; a television in a hotel that has them
-    const { L } = q, m = L.style === 'future' ? L.stone : L.wood, tv = q.level.kind === 'hotel' && ['modern', 'nineties', 'fifties', 'future'].includes(q.era); q.box(...m, 0, 0.06, -0.12, 1.78, 0.6, 0.6); q.box(...L.dark, 0, 0.66, -0.12, 1.86, 0.045, 0.66); q.box(...L.dark, 0, 0, -0.14, 1.66, 0.08, 0.5);
+    const { L } = q, m = L.style === 'future' ? L.stone : L.wood, tv = q.level.kind === 'hotel' && ['modern', 'nineties', 'fifties', 'seventies', 'future'].includes(q.era); q.box(...m, 0, 0.06, -0.12, 1.78, 0.6, 0.6); q.box(...L.dark, 0, 0.66, -0.12, 1.86, 0.045, 0.66); q.box(...L.dark, 0, 0, -0.14, 1.66, 0.08, 0.5);
     for (const x of [-0.44, 0.44]) for (const y of [0.1, 0.285, 0.47]) { q.box(...L.dark, x, y, 0.182, 0.84, 0.17, 0.008); q.box(...m, x, y + 0.008, 0.19, 0.81, 0.15, 0.014); for (const a of [-0.2, 0.2]) q.box(...L.metal, x + a, y + 0.075, 0.205, 0.08, 0.022, 0.022); }
-    if (tv && q.era !== 'modern' && q.era !== 'future') { q.box('paint', q.era === 'fifties' ? '#7c4c34' : '#34363a', -0.3, 0.705, -0.16, 0.6, 0.48, 0.44); q.box('glow', '#6c94a8', -0.34, 0.775, 0.063, 0.42, 0.33, 0.01); q.box(...L.metal, -0.06, 0.78, 0.065, 0.06, 0.28, 0.01); }
+    if (tv && q.era !== 'modern' && q.era !== 'future') { q.box('paint', MID.includes(q.era) ? '#7c4c34' : '#34363a', -0.3, 0.705, -0.16, 0.6, 0.48, 0.44); q.box('glow', '#6c94a8', -0.34, 0.775, 0.063, 0.42, 0.33, 0.01); q.box(...L.metal, -0.06, 0.78, 0.065, 0.06, 0.28, 0.01); }
     else if (tv) { q.box(...INK, -0.2, 0.705, -0.2, 0.3, 0.05, 0.16); q.box(...INK, -0.2, 0.76, -0.22, 1.06, 0.6, 0.04); q.box('glow', '#7cacd0', -0.2, 0.785, -0.195, 1, 0.55, 0.008); }
     else { q.box(...L.dark, 0, 0.7, -0.38, 0.96, 0.72, 0.05); q.box('glass', '#c8dce4', 0, 0.75, -0.352, 0.86, 0.62, 0.008); }
     const y = 0.705; q.tube('paint', tone(q, L.cloth), [0.62, y, -0.16], [0.62, y + 0.2, -0.16], 0.05, 0.08); sprig(q, 0.62, y + 0.19, -0.16, 0.24);
@@ -258,13 +266,13 @@ const DRAW = {
     for (const x of [-0.6, 0, 0.6]) { q.box(...L.dark, x, 0.08, 0.375, 0.54, 0.44, 0.012); q.box(...L.wood, x, 0.12, 0.385, 0.46, 0.36, 0.016); }
     if (L.strip) q.box('glow', L.strip, 0, 0.565, 0.4, 1.84, 0.02, 0.02); q.box('paint', new_ ? '#24262a' : '#24483c', 0, y, -0.18, 0.72, 0.008, 0.42); q.box('paint', '#f4f0e4', -0.04, y + 0.008, -0.18, 0.26, 0.012, 0.32); q.box(...L.metal, 0, y, 0.3, 0.4, 0.07, 0.03);
     if (new_ || q.era === 'nineties') { q.box('paint', '#c4c8cc', 0.34, y, -0.05, 0.36, 0.02, 0.26); q.box('paint', '#c4c8cc', 0.34, y + 0.02, 0.08, 0.36, 0.25, 0.02); q.box('glow', '#88b8d8', 0.34, y + 0.035, 0.066, 0.33, 0.21, 0.008); }
-    else { q.box('paint', '#2c2c30', 0.52, y, 0.06, 0.22, 0.09, 0.2); if (['fifties', 'victorian'].includes(q.era)) q.tube('paint', '#2c2c30', [0.4, y + 0.13, 0.06], [0.64, y + 0.13, 0.06], 0.035, 0.035); }
+    else { q.box('paint', '#2c2c30', 0.52, y, 0.06, 0.22, 0.09, 0.2); if (['fifties', 'seventies', 'victorian'].includes(q.era)) q.tube('paint', '#2c2c30', [0.4, y + 0.13, 0.06], [0.64, y + 0.13, 0.06], 0.035, 0.035); }
     q.shape('paint', '#c8a040', q.geo.barrel, -0.64, y + 0.015, 0.06, 0.18, 0.03, 0.14); q.box('paint', '#c8a040', -0.64, y + 0.02, 0.06, 0.025, 0.24, 0.025); if (L.fitting !== 'candles') q.tube('glow', '#58b080', [-0.78, y + 0.27, 0.04], [-0.5, y + 0.27, 0.04], 0.06, 0.06); // a banker's lamp
     books(q, y, -0.9, -0.76, -0.18, -0.2);
   },
   serverrack(q) { // lit up at the front, wired up at the back. In the 1950s, a tape drive
     const { L } = q, w = 0.9, H = 1.84;
-    if (q.era === 'fifties') { q.box('paint', '#c8d0cc', 0, 0, 0, w, 1.74, 0.84); q.box('paint', '#5c7068', 0, 0.86, 0.425, 0.78, 0.8, 0.01); for (const s of [-1, 1]) { q.shape('paint', '#34302c', q.geo.wheel, s * 0.19, 1.4, 0.45, 0.34, 0.34, 0.03); q.shape('paint', '#e8ecec', q.geo.wheel, s * 0.19, 1.4, 0.47, 0.13, 0.13, 0.02); } for (let i = 0; i < 10; i++) q.box('glow', tone(q, ['#ffb84c', '#ff6a3c', '#5cd88c', '#4c4438']), -0.31 + (i % 5) * 0.155, 1.02 + (i / 5 | 0) * 0.09, 0.435, 0.05, 0.04, 0.012); q.box(...L.metal, 0, 0.12, 0.43, 0.74, 0.6, 0.02); q.box('paint', '#34302c', 0, 1.74, 0, w, 0.04, 0.84); return; }
+    if (MID.includes(q.era)) { q.box('paint', '#c8d0cc', 0, 0, 0, w, 1.74, 0.84); q.box('paint', '#5c7068', 0, 0.86, 0.425, 0.78, 0.8, 0.01); for (const s of [-1, 1]) { q.shape('paint', '#34302c', q.geo.wheel, s * 0.19, 1.4, 0.45, 0.34, 0.34, 0.03); q.shape('paint', '#e8ecec', q.geo.wheel, s * 0.19, 1.4, 0.47, 0.13, 0.13, 0.02); } for (let i = 0; i < 10; i++) q.box('glow', tone(q, ['#ffb84c', '#ff6a3c', '#5cd88c', '#4c4438']), -0.31 + (i % 5) * 0.155, 1.02 + (i / 5 | 0) * 0.09, 0.435, 0.05, 0.04, 0.012); q.box(...L.metal, 0, 0.12, 0.43, 0.74, 0.6, 0.02); q.box('paint', '#34302c', 0, 1.74, 0, w, 0.04, 0.84); return; }
     q.box(...INK, 0, 0, 0, w, H, 0.84); for (const s of [-1, 1]) q.box('paint', '#3c4048', s * 0.42, 0.04, 0.425, 0.05, H - 0.08, 0.05); q.box('paint', '#3c4048', 0, H - 0.05, 0.425, w, 0.05, 0.05);
     for (let y = 0.1; y < H - 0.16;) { // boxes of one, two or three units
       const n = q.few ? 3 : 1 + Math.floor(q.r() * 3), h = Math.min(n * 0.085, H - 0.1 - y), c = tone(q, ['#54585f', '#6c7078', '#40444c', '#8c9098']); q.box('paint', c, 0, y, 0.43, 0.76, h - 0.015, 0.03);
@@ -370,12 +378,12 @@ const DRAW = {
     if (era === 'future') { q.box('glow', '#5ff0ff', 0, 0.78, 0.1, 0.8, 0.42, 0.015); q.box('glow', '#1c5c7c', 0, 0.635, -0.2, 0.56, 0.01, 0.2); return; }
     if (era === 'nineties') { q.box('paint', '#d8d0bc', 0.1, 0.63, 0.12, 0.5, 0.42, 0.44); q.box('paint', '#1c2c3c', 0.1, 0.68, -0.105, 0.4, 0.31, 0.02); q.box('glow', '#4c90a8', 0.1, 0.72, -0.12, 0.33, 0.22, 0.01); q.box('paint', '#d0c8b4', 0.1, 0.63, -0.26, 0.46, 0.03, 0.16); }
     else if (era === 'modern') { q.box('paint', '#24262a', 0.05, 0.75, 0.12, 0.72, 0.42, 0.03); q.box('glow', '#88b8d8', 0.05, 0.77, 0.1, 0.68, 0.37, 0.01); q.box('paint', '#24262a', 0.05, 0.63, 0.14, 0.06, 0.14, 0.05); q.box('paint', '#34363a', 0.05, 0.63, -0.18, 0.46, 0.02, 0.16); }
-    else if (era === 'fifties') { q.box('paint', '#4c6c64', 0.1, 0.63, 0, 0.42, 0.16, 0.36); q.box('paint', '#f4f0e0', 0.1, 0.78, 0.1, 0.3, 0.16, 0.02); }
+    else if (MID.includes(era)) { q.box('paint', '#4c6c64', 0.1, 0.63, 0, 0.42, 0.16, 0.36); q.box('paint', '#f4f0e0', 0.1, 0.78, 0.1, 0.3, 0.16, 0.02); }
     else { q.box('paint', '#f0e4c4', 0.1, 0.63, 0, 0.36, 0.02, 0.28); q.shape('paint', '#2c2c34', q.geo.barrel, 0.45, 0.68, 0.12, 0.09, 0.1, 0.09); q.box(...L.cloth.map(c => ['paint', c])[0], -0.35, 0.63, 0.1, 0.22, 0.12, 0.3); }
     q.box('paint', '#f4f0e4', -0.55, 0.63, -0.05, 0.24, 0.05, 0.32);
   },
   workbench(q) {
-    const { L } = q, power = ['modern', 'nineties', 'future', 'fifties'].includes(q.era); q.box(...L.wood, 0, 0.62, 0, 1.9, 0.1, 0.8); legs(q, L.dark, 1.8, 0.72, 0.62, 0.12); q.box(...L.wood, 0, 0.18, 0, 1.7, 0.05, 0.66);
+    const { L } = q, power = ['modern', 'nineties', 'future', 'fifties', 'seventies'].includes(q.era); q.box(...L.wood, 0, 0.62, 0, 1.9, 0.1, 0.8); legs(q, L.dark, 1.8, 0.72, 0.62, 0.12); q.box(...L.wood, 0, 0.18, 0, 1.7, 0.05, 0.66);
     q.box(...L.metal, -0.68, 0.72, 0.1, 0.16, 0.12, 0.26); q.box(...L.metal, -0.68, 0.84, 0.2, 0.18, 0.07, 0.06); q.box(...L.metal, -0.68, 0.84, 0.04, 0.18, 0.07, 0.06); // a vice
     q.good('hammer', -0.3, 0.75, 0.24, { pitch: -Math.PI / 2, yaw: 0.5 }); q.good(power ? 'spanner' : 'tongs', 0.02, 0.74, 0.26, { pitch: -Math.PI / 2, yaw: -0.3, size: 0.9 });
     if (power) { q.good('drill', 0.34, 0.72, 0.1, { tint: L.strip ? '#e8eef4' : tone(q, ['#e8b020', '#1c7c8c', '#c83c2c']), yaw: 0.4 }); q.good('toolbox', 0.68, 0.72, -0.16, { tint: L.strip ? '#5c7c94' : '#c83428' }); } else { q.good('bucket', 0.7, 0.72, -0.12); q.good('saw', 0.4, 0.75, 0.24, { pitch: -Math.PI / 2, yaw: 0.3 }); }
@@ -399,14 +407,14 @@ const DRAW = {
   stove(q) {
     const { L } = q;
     if (L.style === 'rustic' || L.style === 'classic' || L.style === 'asian') { const brick = L.style === 'asian' ? L.stone : ['paint', '#2c2c2e']; q.box(...brick, 0, 0, -0.08, 0.86, 0.68, 0.72); q.box('fire', '#fff', 0, 0.16, 0.285, 0.42, 0.2, 0.01); q.box(...L.metal, 0, 0.68, -0.08, 0.92, 0.05, 0.78); q.shape(...L.metal, q.geo.barrel, 0.24, 1.7, -0.3, 0.16, 2, 0.16); q.shape('paint', '#5c5c60', q.geo.barrel, -0.16, 0.84, 0, 0.32, 0.22, 0.32); return; }
-    const c = L.style === 'mid' ? '#a8dcd4' : L.style === 'future' ? '#dce4ec' : '#c4c8cc'; q.box('paint', c, 0, 0, -0.08, 0.9, 0.7, 0.74); q.box('paint', '#2c2e32', 0, 0.12, 0.295, 0.66, 0.34, 0.01); q.box('paint', '#e8ecec', 0, 0.52, 0.31, 0.7, 0.03, 0.03); q.box('paint', c, 0, 0.7, -0.4, 0.9, 0.2, 0.08);
+    const c = L.enamel ? L.enamel[0] : L.style === 'future' ? '#dce4ec' : '#c4c8cc'; q.box('paint', c, 0, 0, -0.08, 0.9, 0.7, 0.74); q.box('paint', '#2c2e32', 0, 0.12, 0.295, 0.66, 0.34, 0.01); q.box('paint', '#e8ecec', 0, 0.52, 0.31, 0.7, 0.03, 0.03); q.box('paint', c, 0, 0.7, -0.4, 0.9, 0.2, 0.08);
     for (const x of [-0.22, 0.22]) for (const z of [-0.25, 0.1]) q.shape(q.L.strip ? 'glow' : 'paint', q.L.strip || '#24262a', q.geo.barrel, x, 0.71, z, 0.26, 0.02, 0.26);
     q.shape('paint', '#b8bcc0', q.geo.barrel, -0.22, 0.82, 0.1, 0.28, 0.2, 0.28);
   },
   fridge(q) {
     const { L } = q;
     if (L.style === 'rustic' || L.style === 'asian' || L.style === 'classic') { q.box(...L.wood, 0, 0, -0.08, 0.9, 1.5, 0.72); for (const y of [0.1, 0.8]) q.box(...L.dark, 0, y, 0.29, 0.76, 0.6, 0.03); q.box(...L.dark, 0, 1.5, -0.08, 0.96, 0.06, 0.78); return; }
-    const shop = q.level.kind === 'shop', c = L.style === 'mid' ? '#f0c8b8' : '#e4e8ea'; q.box('paint', c, 0, 0, -0.08, 0.9, 1.74, 0.74);
+    const shop = q.level.kind === 'shop', c = L.enamel ? L.enamel[1] : '#e4e8ea'; q.box('paint', c, 0, 0, -0.08, 0.9, 1.74, 0.74);
     if (shop || L.style === 'future') { q.box('glow', '#d8f0f8', 0, 0.2, 0.29, 0.74, 1.36, 0.01); for (let i = 0; i < 4; i++) { q.box('paint', '#c8ccd0', 0, 0.2 + i * 0.34, 0.33, 0.74, 0.015, 0.08); row(q, L.strip ? WARES.future : [['soda-bottle'], ['soda-can'], ['bottle', GLASSY], ['bottle-oil']], 0.215 + i * 0.34, 0.7, 0.33, 0.3, 0.14); } } else { q.box('paint', '#9ca0a4', 0, 1.1, 0.295, 0.9, 0.02, 0.01); for (const y of [0.7, 1.2]) q.box(...L.metal, 0.34, y, 0.33, 0.04, 0.3, 0.05); }
   },
 
@@ -419,6 +427,7 @@ const DRAW = {
       if (L.strip || steel) for (const z of open ? [0.255, -0.255] : [0.255]) L.strip ? q.box('glow', L.strip, 0, y + 0.01, z, w, 0.015, 0.01) : q.box('paint', '#f0ece0', 0, y, z, w, 0.035, 0.008); // price rail
       if (i > 3 && !open) { if (q.r() < 0.6) row(q, wares(q), y + 0.04, w * 0.8, 0.02, 0.24); break; }
       if (i > 3) break;
+      if (name === 'Record Store') { for (const z of sides) for (let x = -0.72; x < 0.8; x += 0.36) if (q.r() < 0.94) sleeve(q, x, y + 0.04, z + (z < 0 ? -0.06 : 0.12), z < 0 ? -1 : 1); continue; }
       if (name === 'Video Rental') { for (const z of sides) for (let x = -0.86; x < 0.88; x += 0.09) if (q.r() < 0.92) { q.box('paint', tone(q, GOODS), x, y + 0.04, z, 0.075, 0.26, 0.2); q.box('paint', '#f0ece0', x, y + 0.2, z + (z < 0 ? -0.102 : 0.102), 0.05, 0.05, 0.004); } continue; }
       for (const z of sides) row(q, wares(q), y + 0.04, w - 0.12, z, 0.31, open ? 0.25 : 0.46, z < 0 ? Math.PI : 0);
     }
@@ -436,7 +445,7 @@ const DRAW = {
   cabinet(q) { const { L } = q, steel = ['plain', 'mid'].includes(L.style); q.box(...(steel ? L.metal : L.dark), 0, 0, -0.12, 0.8, 1.55, 0.62); for (let i = 0; i < 4; i++) { q.box(...(steel ? ['paint', shade(L.metal[1], 1.12)] : L.wood), 0, 0.07 + i * 0.37, 0.2, 0.7, 0.33, 0.02); q.box(...L.dark, 0, 0.22 + i * 0.37, 0.22, 0.2, 0.04, 0.03); } if (L.strip) q.box('glow', L.strip, 0, 1.55, -0.12, 0.8, 0.02, 0.62); },
   rack(q) {
     const { L, name, era } = q, back = -0.34, face = -0.27, pick = q.r();
-    const tools = ['Hardware Store', 'Garage', 'Blacksmith', 'Fabricator'].includes(name), blades = !tools && ['medieval', 'castle', 'japan'].includes(era), modern = ['modern', 'nineties', 'fifties', 'future'].includes(era);
+    const tools = ['Hardware Store', 'Garage', 'Blacksmith', 'Fabricator'].includes(name), blades = !tools && ['medieval', 'castle', 'japan'].includes(era), modern = ['modern', 'nineties', 'fifties', 'seventies', 'future'].includes(era);
     // The board, with a cabinet or bench under it
     q.box(...(name === 'Hardware Store' ? ['paint', '#e4dcc8'] : modern ? L.strip ? L.dark : name === 'Garage' ? ['paint', '#8c9298'] : L.wood : era === 'japan' ? ['paint', '#38302e'] : L.dark), 0, 0, back, 1.9, 2.02, 0.06); if (era === 'japan') for (const [x, y, w, h] of [[-0.94, 0, 0.05, 2.02], [0.94, 0, 0.05, 2.02], [0, 1.98, 1.93, 0.05]]) q.box(...L.dark, x, y, back + 0.02, w, h, 0.08);
     if (modern && !tools) { for (let y = 0.62; y < 1.95; y += 0.115) q.box('paint', L.strip ? '#1c2430' : '#5c4630', 0, y, back + 0.028, 1.9, 0.012, 0.01); q.box(...L.dark, 0, 1.98, -0.22, 1.94, 0.08, 0.3); q.box('glow', L.strip || '#fff0d0', 0, 1.965, -0.16, 1.8, 0.015, 0.06); }
@@ -467,7 +476,7 @@ const DRAW = {
   },
   crate(q) { const f = q.L.style === 'future' || q.era === 'nineties'; const m = f ? ['graphite', '#c8d0dc'] : ['planks', '#c89c68'], e = f ? ['paint', '#e88c3c'] : ['timber', '#8c6440']; q.box(...m, 0, 0, 0, 0.74, 0.68, 0.74); for (const x of [-0.35, 0.35]) for (const z of [-0.35, 0.35]) q.box(...e, x, 0, z, 0.09, 0.7, 0.09); for (const z of [-0.375, 0.375]) q.box(...e, 0, 0.3, z, 0.7, 0.08, 0.02); },
   cratestack(q) { DRAW.crate(q); const s = q.L.style === 'future' ? ['graphite', '#a8b4c4'] : ['planks', '#b08858']; q.box(...s, 0.05, 0.7, -0.04, 0.64, 0.58, 0.62); q.box(...s, -0.04, 1.28, 0.02, 0.5, 0.44, 0.5); if (q.L.strip) q.box('glow', q.L.strip, 0.05, 0.95, 0.275, 0.4, 0.05, 0.01); },
-  barrel(q) { const f = ['modern', 'fifties', 'nineties', 'future'].includes(q.era); const c = f ? ['paint', tone(q, ['#3c6c8c', '#a84c34', '#c8a038', '#4c6c4c'])] : ['planks', '#a87c50']; q.shape(...c, q.geo.barrel, 0, 0.4, 0, 0.6, 0.8, 0.6); for (const y of f ? [0.28, 0.54, 0.79] : [0.14, 0.64]) q.shape('paint', f ? shade(c[1], 0.8) : '#4c443c', q.geo.barrel, 0, y, 0, 0.63, 0.05, 0.63); },
+  barrel(q) { const f = ['modern', 'fifties', 'seventies', 'nineties', 'future'].includes(q.era); const c = f ? ['paint', tone(q, ['#3c6c8c', '#a84c34', '#c8a038', '#4c6c4c'])] : ['planks', '#a87c50']; q.shape(...c, q.geo.barrel, 0, 0.4, 0, 0.6, 0.8, 0.6); for (const y of f ? [0.28, 0.54, 0.79] : [0.14, 0.64]) q.shape('paint', f ? shade(c[1], 0.8) : '#4c443c', q.geo.barrel, 0, y, 0, 0.63, 0.05, 0.63); },
   sacks(q) { const c = '#c0a87c'; for (const [x, y, z, s] of [[-0.18, 0.18, 0.05, 0.48], [0.2, 0.17, -0.06, 0.44], [0.02, 0.45, 0, 0.42]]) q.shape('paint', shade(c, 0.9 + q.r() * 0.2), q.geo.ball, x, y, z, s, s * 0.75, s * 0.9); },
   chest(q) { const { L } = q, m = L.style === 'future' ? L.dark : L.wood; q.box(...m, 0, 0, 0, 0.8, 0.36, 0.5); q.shape(...m, q.geo.long, 0, 0.36, 0, 0.8, 0.44, 0.5); for (const x of [-0.3, 0.3]) { q.box('paint', '#c8a040', x, 0, 0, 0.07, 0.37, 0.53); q.shape('paint', '#c8a040', q.geo.long, x, 0.36, 0, 0.07, 0.47, 0.53); } q.box(L.strip ? 'glow' : 'paint', L.strip || '#e8c050', 0, 0.28, 0.26, 0.13, 0.16, 0.04); },
   display(q) {
@@ -491,6 +500,7 @@ const DRAW = {
       else { if (era === 'japan') for (const x of [-0.3, 0.3]) q.good('katana', x, 0.58, 0.42, { ...flat, tint: '#8c2c2c' }); else { q.good('sword', -0.3, 0.58, 0.42, flat); q.good('axe', 0.3, 0.58, 0.36, flat); } q.good('helm', 0, 0.55, -0.22); q.good('dagger', 0.02, 0.58, 0.36, flat); }
       return;
     }
+    if (name === 'Record Store') { for (const x of [-0.22, 0.22]) for (const z of [-0.3, 0.02, 0.34]) for (let n = 3; n--;) sleeve(q, x, 0.55, z - n * 0.05, 1); return; }
     if (['Market', 'Grocery'].includes(name)) { for (const z of [-0.26, 0.02, 0.3]) row(q, [['loaf-round'], ['loaf'], ['loaf-baguette'], ['cheese'], ['pie'], ['cake'], ['whole-ham']], 0.55, 0.86, z, 0.36, z > 0 ? 0.24 : 0.5); return; }
     const table = name === 'Mall' ? [['cloth', LINEN], ['hat', LINEN], ['boot', LEATHER]] : wares(q);
     for (const z of [-0.28, 0, 0.28]) row(q, table, 0.55, 0.86, z, 0.31, 0.3);
@@ -620,9 +630,14 @@ const DRAW = {
   machine(q) { const { L } = q; q.box(...(L.style === 'future' ? L.dark : L.metal), 0, 0, -0.06, 0.88, 1.6, 0.76); q.box('paint', '#24282c', 0, 0.9, 0.325, 0.66, 0.5, 0.01); q.box('glow', L.strip || '#7cdc8c', -0.1, 1.05, 0.335, 0.36, 0.26, 0.01); for (let i = 0; i < 3; i++) q.box('glow', ['#ff5a3c', '#ffc83c', '#5cf08c'][i], 0.22, 1 + i * 0.12, 0.335, 0.05, 0.05, 0.01); q.box(...L.dark, 0, 0.1, 0.325, 0.66, 0.6, 0.02); for (let i = 0; i < 5; i++) q.box(...L.metal, 0, 0.16 + i * 0.1, 0.34, 0.56, 0.03, 0.01); },
   barberchair(q) { const c = '#a82c2c'; q.shape('paint', '#c4c8cc', q.geo.barrel, 0, 0.04, 0, 0.6, 0.08, 0.6); q.shape('paint', '#c4c8cc', q.geo.barrel, 0, 0.2, 0, 0.14, 0.32, 0.14); q.box('paint', c, 0, 0.36, 0, 0.54, 0.12, 0.54); q.box('paint', c, 0, 0.48, -0.25, 0.5, 0.56, 0.1); q.box('paint', c, 0, 1.06, -0.25, 0.26, 0.14, 0.09); for (const x of [-0.31, 0.31]) q.box('paint', '#d8dcdc', x, 0.62, 0, 0.08, 0.05, 0.44); q.box('paint', '#c4c8cc', 0, 0.12, 0.4, 0.4, 0.04, 0.16); },
   arcade(q) { const c = tone(q, ['#7c2c8c', '#1c4c9c', '#c83c3c', '#1c7c6c']); q.box('paint', c, 0, 0, -0.1, 0.72, 0.74, 0.66); q.box('paint', shade(c, 0.8), 0, 0.74, 0.02, 0.72, 0.08, 0.6); q.box('paint', '#16161c', 0, 0.8, -0.24, 0.72, 0.72, 0.38); q.box('glow', tone(q, ['#40c8f0', '#f060c0', '#60f080', '#f0c040']), 0, 0.92, -0.04, 0.54, 0.44, 0.01); q.box('paint', c, 0, 1.52, -0.16, 0.72, 0.24, 0.52); q.box('glow', '#fff0a0', 0, 1.57, 0.105, 0.6, 0.13, 0.01); for (const s of [-1, 1]) q.box('paint', c, s * 0.37, 0.74, -0.14, 0.04, 1.02, 0.6); q.shape('paint', '#f04040', q.geo.ball, -0.15, 0.92, 0.18, 0.08, 0.08, 0.08); },
+  records(q) { // two rows of bins full of sleeves
+    const { L } = q; q.box(...L.dark, 0, 0, 0, 1.8, 0.1, 0.8); q.box(...L.wood, 0, 0.1, 0, 1.94, 0.46, 0.94); q.box(...L.dark, 0, 0.56, 0, 1.94, 0.02, 0.94);
+    for (const s of [-1, 1]) { q.box(...L.wood, 0, 0.58, s * 0.45, 1.94, 0.16, 0.04); for (const x of [-0.95, -0.475, 0, 0.475, 0.95]) q.box(...L.wood, x, 0.58, s * 0.23, 0.03, 0.2, 0.42); }
+    for (const s of [-1, 1]) for (const x of [-0.71, -0.237, 0.237, 0.71]) for (let n = q.few ? 3 : 6; n--;) if (q.r() < 0.92) sleeve(q, x, 0.58 + q.r() * 0.03, s * (0.39 - n * (q.few ? 0.12 : 0.062)), s, n > 0);
+  },
   jukebox(q) { q.box('paint', '#7c3c24', 0, 0, -0.08, 0.86, 1.12, 0.62); q.shape('paint', '#7c3c24', q.geo.disc, 0, 1.12, -0.08, 0.86, 0.86, 0.62); for (const [s, c] of [[0.8, '#ffb040'], [0.66, '#ff5080'], [0.5, '#60d8f0']]) { q.shape('glow', c, q.geo.disc, 0, 1.12, 0.24 + (0.8 - s) * 0.05, s, s, 0.02); for (const x of [-1, 1]) q.box('glow', c, x * s / 2 * 0.93, 0.2, 0.24, 0.05, 0.92, 0.02); } q.box('paint', '#e8dcc0', 0, 0.62, 0.26, 0.4, 0.3, 0.02); q.box('paint', '#d4d8dc', 0, 0.16, 0.25, 0.44, 0.34, 0.02); },
   piano(q) { const m = ['timber', '#6a3c28']; q.box(...m, 0, 0, -0.24, 1.7, 1.1, 0.42); q.box(...m, 0, 0.56, 0.1, 1.7, 0.1, 0.36); q.box('paint', '#f4f0e4', 0, 0.66, 0.16, 1.5, 0.02, 0.18); for (let i = 0; i < 15; i++) if (![2, 6, 9, 13].includes(i)) q.box('paint', '#1c1c20', -0.7 + i * 0.1, 0.68, 0.12, 0.05, 0.02, 0.1); for (const x of [-0.78, 0.78]) q.box(...m, x, 0, 0.2, 0.09, 0.56, 0.09); q.box('paint', '#f0e8d0', 0, 0.86, -0.01, 0.4, 0.26, 0.02); },
-  tv(q) { const { L, era } = q; q.box(...L.dark, 0, 0, -0.1, 0.9, 0.42, 0.56); if (era === 'modern' || era === 'future') { q.box('paint', '#1c1e22', 0, 0.48, -0.1, 0.96, 0.56, 0.04); q.box('glow', '#7cacd0', 0, 0.51, -0.075, 0.9, 0.5, 0.01); } else if (era === 'fifties' || era === 'nineties') { q.box(...(era === 'fifties' ? L.wood : ['paint', '#2c2c30']), 0, 0.42, -0.1, 0.74, 0.54, 0.5); q.box('glow', '#90b0b8', -0.06, 0.5, 0.155, 0.48, 0.38, 0.01); } else { q.shape('paint', '#7c5c8c', q.geo.barrel, 0, 0.6, -0.1, 0.2, 0.36, 0.2); q.box(...L.wood, 0.26, 0.42, -0.1, 0.22, 0.16, 0.3); } },
+  tv(q) { const { L, era } = q; q.box(...L.dark, 0, 0, -0.1, 0.9, 0.42, 0.56); if (era === 'modern' || era === 'future') { q.box('paint', '#1c1e22', 0, 0.48, -0.1, 0.96, 0.56, 0.04); q.box('glow', '#7cacd0', 0, 0.51, -0.075, 0.9, 0.5, 0.01); } else if (MID.includes(era) || era === 'nineties') { q.box(...(MID.includes(era) ? L.wood : ['paint', '#2c2c30']), 0, 0.42, -0.1, 0.74, 0.54, 0.5); q.box('glow', '#90b0b8', -0.06, 0.5, 0.155, 0.48, 0.38, 0.01); } else { q.shape('paint', '#7c5c8c', q.geo.barrel, 0, 0.6, -0.1, 0.2, 0.36, 0.2); q.box(...L.wood, 0.26, 0.42, -0.1, 0.22, 0.16, 0.3); } },
   hologram(q) { q.shape(...q.L.dark, q.geo.barrel, 0, 0.12, 0, 0.8, 0.24, 0.8); q.shape('glow', '#5ff0ff', q.geo.barrel, 0, 0.25, 0, 0.66, 0.02, 0.66); for (let i = 0; i < 4; i++) q.shape('glow', ['#2ca8c8', '#3cc8e0', '#5ff0ff', '#a8f8ff'][i], q.geo.barrel, 0, 0.5 + i * 0.2, 0, 0.44 - Math.abs(i - 1.5) * 0.14, 0.015, 0.44 - Math.abs(i - 1.5) * 0.14); q.shape('glow', '#8cf4ff', q.geo.ball, 0, 0.8, 0, 0.2, 0.2, 0.2); },
   armour(q) { const s = ['paint', '#a4a8b0'], d = ['paint', '#70747c']; q.box(...q.L.dark, 0, 0, 0, 0.6, 0.1, 0.5); for (const x of [-0.11, 0.11]) q.box(...s, x, 0.1, 0, 0.16, 0.66, 0.18); q.box(...s, 0, 0.76, 0, 0.44, 0.54, 0.28); q.box(...d, 0, 0.74, 0, 0.46, 0.07, 0.3); for (const x of [-0.3, 0.3]) { q.shape(...s, q.geo.ball, x, 1.24, 0, 0.24, 0.2, 0.26); q.box(...s, x, 0.72, 0, 0.12, 0.46, 0.14); } q.shape(...s, q.geo.ball, 0, 1.47, 0, 0.26, 0.32, 0.28); q.box('paint', '#1c1c20', 0, 1.47, 0.13, 0.18, 0.03, 0.03); q.shape('paint', q.L.cloth[0], q.geo.cone, 0, 1.7, -0.04, 0.09, 0.24, 0.16); },
   screen(q) { const { L } = q; for (let i = 0; i < 3; i++) { const x = -0.62 + i * 0.62, z = i % 2 ? 0.08 : -0.08; q.box('paint', '#f4ecd4', x, 0.12, z, 0.56, 1.5, 0.02); for (const s of [-0.29, 0.29]) q.box(...L.dark, x + s, 0, z, 0.05, 1.72, 0.05); for (const y of [0.1, 0.62, 1.14, 1.64]) q.box(...L.dark, x, y, z, 0.6, 0.04, 0.04); } },
@@ -639,14 +654,14 @@ const DRAW = {
     if (L.style === 'future' || q.era === 'nineties') { q.box(...L.wall, 0, 0, 0, 0.7, H, 0.7); q.box('glow', L.strip || '#7cf0d0', 0, 0.2, 0.355, 0.08, H - 0.6, 0.01); return; }
     q.box(...L.wall, 0, 0, 0, 0.9, 0.24, 0.9); q.shape(...L.wall, q.geo.barrel, 0, H / 2, 0, 0.64, H, 0.64); q.box(...L.wall, 0, H - 0.26, 0, 0.9, 0.26, 0.9);
   },
-  statue(q) { const { L } = q, s = [L.stone[0], '#b8b4a8']; if (['west', 'modern', 'fifties', 'nineties', 'future'].includes(q.era)) return DRAW.machine(q); q.box(...s, 0, 0, 0, 0.8, 0.4, 0.8); q.shape(...s, q.geo.cone, 0, 0.95, 0, 0.62, 1.2, 0.5); q.box(...s, 0, 1, 0, 0.5, 0.3, 0.28); q.shape(...s, q.geo.ball, 0, 1.5, 0, 0.26, 0.32, 0.28); if (q.era !== 'japan') { q.box(...s, 0, 0.5, 0.26, 0.08, 0.72, 0.05); q.box(...s, 0, 1.12, 0.26, 0.28, 0.06, 0.05); } },
+  statue(q) { const { L } = q, s = [L.stone[0], '#b8b4a8']; if (['west', 'modern', 'fifties', 'seventies', 'nineties', 'future'].includes(q.era)) return DRAW.machine(q); q.box(...s, 0, 0, 0, 0.8, 0.4, 0.8); q.shape(...s, q.geo.cone, 0, 0.95, 0, 0.62, 1.2, 0.5); q.box(...s, 0, 1, 0, 0.5, 0.3, 0.28); q.shape(...s, q.geo.ball, 0, 1.5, 0, 0.26, 0.32, 0.28); if (q.era !== 'japan') { q.box(...s, 0, 0.5, 0.26, 0.08, 0.72, 0.05); q.box(...s, 0, 1.12, 0.26, 0.28, 0.06, 0.05); } },
   coffin(q) {
     const { L } = q, s = [L.stone[0], '#a8a498']; if (['future', 'nineties'].includes(q.era)) { q.box(...L.dark, 0, 0, 0, 0.84, 0.3, 1.86); q.shape('glow', '#3c9cb0', q.geo.ball, 0, 0.36, 0, 0.68, 0.5, 1.6); return; }
     q.box(...s, 0, 0, 0, 0.9, 0.12, 1.9); q.box(...s, 0, 0.12, 0, 0.74, 0.44, 1.72); const slip = q.r() < 0.35 ? 0.08 : 0; q.box(...s, slip, 0.56, slip * 0.6, 0.84, 0.12, 1.82); q.box(...s, slip, 0.68, slip * 0.6 + 0.1, 0.1, 0.03, 1); q.box(...s, slip, 0.68, slip * 0.6 - 0.2, 0.42, 0.03, 0.1);
   },
   altar(q) { const { L } = q, s = [L.stone[0], '#b4aea0']; q.box(...s, 0, 0, 0, 1.9, 0.12, 0.92); q.box(...s, 0, 0.12, 0, 1.5, 0.56, 0.6); q.box(...s, 0, 0.68, 0, 1.76, 0.1, 0.78); q.box('paint', L.cloth[0], 0, 0.785, 0, 0.6, 0.01, 0.8); q.box('paint', L.cloth[0], 0, 0.36, 0.4, 0.6, 0.42, 0.01); for (const x of [-0.6, 0.6]) { q.shape('paint', '#f0e8d0', q.geo.barrel, x, 0.92, 0, 0.09, 0.28, 0.09); q.shape('fire', '#fff', q.geo.cone, x, 1.12, 0, 0.05, 0.12, 0.05); } },
   throne(q) { const { L } = q, m = L.style === 'future' || q.era === 'nineties' ? L.dark : L.stone; q.box(...m, 0, 0, 0, 0.98, 0.16, 0.98); q.box(...m, 0, 0.16, -0.05, 0.8, 0.34, 0.7); q.box('paint', L.cloth[0], 0, 0.5, 0, 0.62, 0.07, 0.56); q.box(...m, 0, 0.16, -0.38, 0.88, 1.6, 0.16); q.box('paint', L.cloth[0], 0, 0.6, -0.295, 0.56, 0.9, 0.02); for (const x of [-0.36, 0.36]) { q.box(...m, x, 0.5, -0.02, 0.14, 0.26, 0.66); q.shape('paint', '#c8a040', q.geo.ball, x, 1.8, -0.38, 0.16, 0.16, 0.16); } if (L.strip) q.box('glow', L.strip, 0, 1.6, -0.29, 0.7, 0.05, 0.02); },
-  campfire(q) { if (['modern', 'fifties', 'nineties', 'future'].includes(q.era)) { q.box('paint', '#c8502c', 0, 0, 0, 0.4, 0.34, 0.3); q.box('glow', q.L.light, 0, 0.34, 0, 0.3, 0.2, 0.2); q.box('paint', '#34363a', 0, 0.54, 0, 0.36, 0.05, 0.26); return; } for (let i = 0; i < 9; i++) { const a = i * 0.7; q.shape('rock', '#8c8880', q.geo.ball, Math.cos(a) * 0.36, 0.07, Math.sin(a) * 0.36, 0.2, 0.17, 0.2); } for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; q.tube('timber', '#4c3426', [Math.cos(a) * 0.3, 0.05, Math.sin(a) * 0.3], [0, 0.26, 0], 0.05, 0.04); } for (let i = 0; i < 6; i++) q.shape('fire', '#fff', q.geo.cone, (q.r() - 0.5) * 0.24, 0.28 + q.r() * 0.08, (q.r() - 0.5) * 0.24, 0.17, 0.34 + q.r() * 0.26, 0.17); },
+  campfire(q) { if (['modern', 'fifties', 'seventies', 'nineties', 'future'].includes(q.era)) { q.box('paint', '#c8502c', 0, 0, 0, 0.4, 0.34, 0.3); q.box('glow', q.L.light, 0, 0.34, 0, 0.3, 0.2, 0.2); q.box('paint', '#34363a', 0, 0.54, 0, 0.36, 0.05, 0.26); return; } for (let i = 0; i < 9; i++) { const a = i * 0.7; q.shape('rock', '#8c8880', q.geo.ball, Math.cos(a) * 0.36, 0.07, Math.sin(a) * 0.36, 0.2, 0.17, 0.2); } for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; q.tube('timber', '#4c3426', [Math.cos(a) * 0.3, 0.05, Math.sin(a) * 0.3], [0, 0.26, 0], 0.05, 0.04); } for (let i = 0; i < 6; i++) q.shape('fire', '#fff', q.geo.cone, (q.r() - 0.5) * 0.24, 0.28 + q.r() * 0.08, (q.r() - 0.5) * 0.24, 0.17, 0.34 + q.r() * 0.26, 0.17); },
   minecart(q) { for (const z of [-0.3, 0.3]) q.box('paint', '#5c5450', 0, 0.02, z, 2, 0.05, 0.06); for (const x of [-0.75, -0.25, 0.25, 0.75]) q.box('timber', '#6c4c34', x, 0, 0, 0.14, 0.03, 0.86); for (const x of [-0.45, 0.45]) for (const z of [-0.3, 0.3]) q.shape('paint', '#3c3a3a', q.geo.wheel, x, 0.17, z, 0.26, 0.26, 0.07); q.box('paint', '#54504c', 0, 0.22, 0, 1.4, 0.08, 0.66); for (const z of [-0.34, 0.34]) q.box('corrugated', '#8c6c54', 0, 0.28, z, 1.46, 0.44, 0.05); for (const x of [-0.72, 0.72]) q.box('corrugated', '#8c6c54', x, 0.28, 0, 0.05, 0.44, 0.7); for (let i = 0; i < 10; i++) q.shape('rock', i % 3 ? '#8c7c68' : '#e0b040', q.geo.ball, -0.55 + (i % 5) * 0.27, 0.68, i < 5 ? -0.14 : 0.14, 0.32, 0.26, 0.3); },
   console(q) { const { L } = q; q.box(...L.metal, 0, 0, -0.06, 1.88, 0.62, 0.7); q.box('paint', '#34383c', 0, 0.62, 0, 1.88, 0.06, 0.82); q.box(...L.metal, 0, 0.68, -0.32, 1.88, 0.5, 0.2); for (let i = 0; i < 3; i++) q.box('glow', ['#5cd88c', '#ffb84c', '#5cc8f0'][(i + (q.r() * 3 | 0)) % 3], -0.6 + i * 0.6, 0.76, -0.215, 0.44, 0.32, 0.01); for (let i = 0; i < 16; i++) q.box(q.r() < 0.3 ? 'glow' : 'paint', tone(q, ['#f05c3c', '#f0d04c', '#e8e8e0', '#5cc86c']), -0.8 + i * 0.105, 0.68, 0.14 + (i % 2) * 0.12, 0.06, 0.03, 0.06); },
   tank(q) { const { L } = q; q.shape(...L.dark, q.geo.barrel, 0, 0.14, 0, 0.9, 0.28, 0.9); if (['future', 'nineties'].includes(q.era)) { q.shape('glow', q.r() < 0.5 ? '#1c7c74' : '#2c8c5c', q.geo.barrel, 0, 1, 0, 0.66, 1.44, 0.66); q.shape('glow', '#8cf0d0', q.geo.ball, 0, 0.95, 0.2, 0.3, 0.7, 0.3); } else q.shape('paint', '#6c7c70', q.geo.barrel, 0, 1, 0, 0.8, 1.44, 0.8); q.shape(...L.dark, q.geo.barrel, 0, 1.82, 0, 0.9, 0.24, 0.9); for (const a of [0.8, 2.4, 3.9, 5.5]) q.box(...L.metal, Math.cos(a) * 0.4, 0.28, Math.sin(a) * 0.4, 0.06, 1.44, 0.06); },

@@ -31,3 +31,5 @@
 - 2026-12-29: New makes of furniture replace old ones of the same size after the layout is settled, with their own dice. So a chosen place and seed keeps its rooms, walls and spots, but can have a couch where it had a sofa.
 - 2026-12-29: Clothing stores are a shop type in every era (Tailor, Outfitter or Clothing Store). A shop with its type left on random can now be one (about one in four), picked with its own dice, so every other shop keeps its seed. Named types are unchanged.
 - 2026-12-29: In comic, the grid and anything a game adds to the scene are drawn as they are, after the inked room: no ink lines and no shadow. The room still hides them.
+- 2026-12-29: The 1970s (`seventies`) are the tenth era, for the town's comic city: wood panels, striped paper, brown carpet, avocado and gold kitchens. The town's `comic` era opens it. Pharmacy and Pawn Shop are there because the town has them.
+- 2026-12-29: A seed with the era left on random can now pick something else, because the list is longer. Seeds for a chosen era are unchanged.

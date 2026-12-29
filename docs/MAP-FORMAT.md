@@ -81,7 +81,7 @@ Everything else is floor. `WALKABLE` and `lineOfSight(tiles, x0, y0, x1, y1)` fr
 
 ## What is always true
 
-`test.js` checks these on 24,967 maps:
+`test.js` checks these on 27,748 maps:
 
 - Every open square can be reached from `start`, and so can every exit.
 - Whoever stands is on open floor you can reach: enemies, guards, keepers, shooters, and the boss of a dungeon, sewer or cave. Loot is on open floor or in a chest, never on stairs.
