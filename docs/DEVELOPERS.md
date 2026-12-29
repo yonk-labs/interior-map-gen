@@ -1,6 +1,6 @@
 # Developer guide
 
-Plain HTML and JavaScript with no build step. It draws with the town's own 3D code, textures and three.js: `public/houses` and `public/textures` are links into `../houses`.
+Plain HTML and JavaScript with no build step. It draws with the town's own 3D code, textures and three.js: `public/houses` and `public/textures` are links into `../houses`, a copy of the [town generator](https://github.com/Yonk-labs/exterior-map-gen). Every push to `main` publishes the page (`.github/workflows/pages.yml`), with the town's latest version.
 
 ## Make a level
 
@@ -121,6 +121,9 @@ The play-test walks to the far end of levels with real key presses, takes the st
 | Furniture models | Made for this project with Meshy |
 | Weapons | Made for this project with Meshy, from words alone (`art-src/arms/made.json` has the words, date and task of each) |
 | Food, garden tools | CC0, from Kenney |
+| Other goods, such as hand tools and boxes | Drawn for this project in `tools/goods.py` |
+| The town's code | MIT, from the [town generator](https://github.com/Yonk-labs/exterior-map-gen) |
+| The town's textures | CC0 from ambientCG, or made for the town (`public/textures/SOURCES.txt`) |
 | three.js | MIT, from the town's copy |
 
 Models made on a [paid Meshy plan](https://help.meshy.ai/en/articles/9992001-can-i-use-meshy-assets-commercially-license-copyright-explained) belong to whoever made them, with no credit needed. Nothing comes from a bought pack. `public/models/SOURCES.txt` has the full list.

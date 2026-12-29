@@ -1,14 +1,19 @@
-# Indoor locations
+# Interior map generator
 
-Random interiors for RPGs and tactical games: shop, restaurant, home, hotel, office, prison, dungeon, sewer and cave, in nine eras and three sizes. The companion to the [town generator](https://github.com/TheYonk/houses): a town is one map, and each interior is another.
+Random interiors for RPGs and tactical games: shop, restaurant, home, hotel, office, prison, dungeon, sewer and cave, in nine eras and three sizes. The companion to the [town generator](https://github.com/Yonk-labs/exterior-map-gen): a town is one map, and each interior is another.
+
+**Try it:** https://yonk.dev/interior-map-gen/
 
 ![Nine kinds of place](docs/images/places.jpg)
 
 ## Run
 
-`houses` must sit next to this folder.
+It uses the town generator's code and textures, so the town must sit next to this folder and be called `houses`.
 
 ```sh
+git clone https://github.com/Yonk-labs/exterior-map-gen.git houses
+git clone https://github.com/Yonk-labs/interior-map-gen.git
+cd interior-map-gen
 python3 -m http.server 8091 --directory public
 ```
 

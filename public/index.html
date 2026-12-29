@@ -60,7 +60,7 @@
 <script src="pieces.js"></script>
 <script src="view.js"></script>
 <script src="walk.js"></script>
-<script>if (typeof T === 'undefined' || !window.indoors) document.body.innerHTML = '<p style="padding:2rem;font:1.1rem system-ui">This page uses files from the town generator. Put the <b>houses</b> project next to this folder (git clone git@github.com:TheYonk/houses.git ../houses) and reload.</p>';</script>
+<script>if (typeof T === 'undefined' || !window.indoors) document.body.innerHTML = '<p style="padding:2rem;font:1.1rem system-ui">This page uses files from the town generator. Put the <b>houses</b> project next to this folder (git clone https://github.com/Yonk-labs/exterior-map-gen.git ../houses) and reload.</p>';</script>
 <script>
 const $ = id => document.getElementById(id), S = 18, ctx = $('map').getContext('2d');
 const NAMES = { home: 'Home', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', nineties: '1990s' }, title = v => NAMES[v] || v[0].toUpperCase() + v.slice(1);
@@ -167,7 +167,7 @@ async function render() {
     if ($('walk').checked) say(hint);
   } catch (e) {
     console.error(e);
-    $('info').textContent = '3D failed to load (needs the local server, plus internet for three.js): ' + (e.message || e.type);
+    $('info').textContent = '3D failed to load (open it through a web server, not as a file): ' + (e.message || e.type);
   }
 }
 function build() {

@@ -988,7 +988,7 @@ function faults(p, o) {
 const UNDERGROUND = ['prison', 'dungeon', 'sewer', 'cave'];
 const known = (value, list) => { if (list.includes(value)) return value; if (value) console.warn(`interior: there is no "${value}"; use one of ${list.join(', ')}`); };
 // A whole number, from a number or from any text such as 'door-12'.
-const whole = seed => Number.isFinite(+seed) && seed !== '' ? Math.trunc(+seed) : Math.floor(dice(seed).rand() * 1e9);
+const whole = seed => Number.isSafeInteger(Math.trunc(+seed)) && seed !== '' ? Math.trunc(+seed) : Math.floor(dice(seed).rand() * 1e9);
 
 // kind, era, size and name (Blacksmith, Diner...) are optional: the seed picks what is left out.
 const STANDING = ['enemy', 'guard', 'keeper', 'shooter'];

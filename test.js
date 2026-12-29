@@ -130,6 +130,7 @@ console.log(`general    ${mix.size} of 81 kind and era pairs in 400 random seeds
 {
   const warn = console.warn, a = interior({ kind: 'shop', seed: 'door-12' }), b = interior({ kind: 'shop', seed: 'door-99' }); console.warn = () => {};
   assert.notDeepStrictEqual(a.tiles, b.tiles); assert.deepStrictEqual(interior({ kind: 'shop', seed: 'door-12' }), a); assert.deepStrictEqual(interior({ kind: a.kind, seed: a.seed }), a, 'the seed handed back rebuilds it');
+  for (const seed of [1e308, '1e308', '99999999999999999999', Infinity, '']) assert(Number.isSafeInteger(interior({ kind: 'shop', seed }).seed), `seed ${seed} is not a whole number`);
   for (let seed = 1; seed < 41; seed++) assert.strictEqual(interior({ name: 'Gun Range', seed }).kind, 'shop');
   for (const name of ['constructor', '__proto__', 'dungeon', 'Bob\'s']) { const m = interior({ kind: 'shop', name, seed: 3, size: 'small' }); assert(m.width < 20 && m.name === name, name); }
   for (const seed of [-4, 1.5, 1e15, NaN, Infinity, null, '', undefined]) assert(Number.isInteger(interior({ kind: 'home', seed }).seed));

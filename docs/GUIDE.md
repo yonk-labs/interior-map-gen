@@ -1,4 +1,4 @@
-# Indoor locations: guidebook
+# Interior map generator: guidebook
 
 Makes interiors for RPGs and tactical games: places to battle, walk, shop and live in. Each one is its own level, in the same map format as the towns in `houses`. The same choices and seed always give the same interior.
 
@@ -6,12 +6,12 @@ Makes interiors for RPGs and tactical games: places to battle, walk, shop and li
 
 ## Start it
 
-The town project, `houses`, must sit next to this folder:
+To look around, open https://yonk.dev/interior-map-gen/. To run your own copy, put the [town generator](https://github.com/Yonk-labs/exterior-map-gen) next to this folder and call it `houses`:
 
 ```sh
-git clone git@github.com:TheYonk/houses.git
-git clone git@github.com:TheYonk/indoors-locations.git
-cd indoors-locations
+git clone https://github.com/Yonk-labs/exterior-map-gen.git houses
+git clone https://github.com/Yonk-labs/interior-map-gen.git
+cd interior-map-gen
 python3 -m http.server 8091 --directory public
 ```
 
@@ -165,7 +165,7 @@ Every control works in the address:
 
 | Problem | Fix |
 |---|---|
-| "This page uses files from the town generator" | Put `houses` next to this folder and reload |
+| "This page uses files from the town generator" | Put `houses` next to this folder and reload. On Windows, if it is already there, clone this project again with `git clone -c core.symlinks=true` |
 | 3D fails to load | Open the page through a web server, not as a file |
 | 3D is slow | Set Quality to Medium or Low, or use a smaller Size |
 | The same seed gives something else after an update | New types and sizes change what a seed picks. Keep the exported JSON for levels you want to keep |
