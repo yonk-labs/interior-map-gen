@@ -28,13 +28,14 @@ What `indoors.interior()` returns and **Export JSON** saves. It is the town's ma
 | `width`, `height` | In squares |
 | `tiles` | `tiles[y][x]`, tile numbers below |
 | `rooms` | Named areas, walls not included. `wild: true` marks a cavern inside a dungeon |
-| `props` | Furniture: name, top left square, size, and which way it faces |
+| `props` | Furniture: name, top left square, size, and which way it faces. The names are the keys of `indoors.PIECES`, with each one's size and `low` or `tall`. New makes get added (a `couch` where there was a `sofa`), so go by size and height for a name you do not know |
 | `exits` | Ways off this floor |
 | `spots` | Where people and things belong |
 | `start` | Where you arrive from outside |
 | `spawns` | Four starting squares each for teams A and B |
 | `buildings` | Always empty; kept so town code can read the map |
 | `attempt` | How many layouts were thrown away before this one |
+| `art` | `"comic"`, and only if it was asked for. It changes nothing else in the level |
 | `surface`, `light` | Only in exports: the page's choices, empty for the era's own |
 | `tileNames` | Only in exports: the name of each tile number |
 
@@ -69,16 +70,18 @@ Everything else is floor. `WALKABLE` and `lineOfSight(tiles, x0, y0, x1, y1)` fr
 | Home | living room, bedroom, bathroom, study, landing | bed, customer |
 | Hotel | lobby, back office, dining, bar, hallway, landing, guest room | keeper, customer, bed |
 | Office | lobby, open office, private office, meeting room, waiting area, corridor, stairwell, canteen, break room, archive, server room, store room | boss, keeper, worker, customer |
+| Library | reading room, stacks, study room, rare books, archive, private office, stairwell | keeper, customer, boss |
+| Science lab (`lab`) | laboratory, test chamber, specimen store, lobby, private office, meeting room, server room, store room, canteen, waiting area, corridor, stairwell | worker, keeper, boss, customer |
 | Prison | front office, cell block, cell, passage, guard room, mess hall | prisoner, guard, keeper, customer |
 | Dungeon | entrance, stair hall, pillared hall, quarters, treasury, crypt, cavern, shrine, guard room, store, boss lair | enemy, loot, boss |
 | Sewer | entrance, channel, outfall chamber, pump room, cistern, store, rat nest, hideout | enemy, loot, boss |
 | Cave | cavern, deep cavern | enemy, loot, boss |
 
-`customer`, `worker`, `prisoner`, `bed` and an office `boss` are often on a chair, sofa or bed: seat the character there. `loot` can be in a chest. Those squares hold furniture, so they are not open floor.
+`customer`, `worker`, `prisoner`, `bed` and the `boss` of an office, library or lab are often on a chair, sofa or bed: seat the character there. `loot` can be in a chest. Those squares hold furniture, so they are not open floor.
 
 ## What is always true
 
-`test.js` checks these on 20,466 maps:
+`test.js` checks these on 24,967 maps:
 
 - Every open square can be reached from `start`, and so can every exit.
 - Whoever stands is on open floor you can reach: enemies, guards, keepers, shooters, and the boss of a dungeon, sewer or cave. Loot is on open floor or in a chest, never on stairs.

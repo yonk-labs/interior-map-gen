@@ -7,19 +7,26 @@ const CUT = 1.1, DOOR = 1.95, UNLIT = ['glow', 'fire', 'lamp'];
 const LIGHTS = {
   lamp: [2, 1, 7.5], sconce: [1.7, 0.85, 7], campfire: [0.6, 1.1, 8], hearth: [0.7, 1, 7, '#ff9a4c'], forge: [0.9, 1, 6, '#ff8a3c'], altar: [1.1, 0.7, 5, '#ffc070'],
   window: [1.6, 0.6, 5, '#e4eeff'], neon: [1.7, 0.5, 4.5, '#ff80d0'], jukebox: [1, 0.6, 4.5, '#ff90a0'], arcade: [1.1, 0.35, 3, '#a0b0ff'], hologram: [0.8, 0.7, 5, '#60f0ff'],
-  console: [0.9, 0.4, 3.5, '#90e0c0'], stairsup: [2, 0.7, 6, '#e8f0ff'], crystal: [0.5, 0.8, 5.5, '#90c8ff'],
+  console: [0.9, 0.4, 3.5, '#90e0c0'], nightstand: [0.95, 0.4, 3.5, '#ffdca0'], serverrack: [1.2, 0.2, 3, '#80c0ff'], teslacoil: [1.6, 0.6, 5, '#b0d8ff'], cryopod: [0.8, 0.45, 4, '#70d8f0'], readingtable: [1, 0.35, 3, '#ffe0a8'], fumehood: [1.2, 0.45, 4], apparatus: [1.3, 0.7, 5.5], stairsup: [2, 0.7, 6, '#e8f0ff'], crystal: [0.5, 0.8, 5.5, '#90c8ff'],
 };
 // Pushed back against the wall behind, by this much, so there is no gap.
-const BACK = { shelf: 0.23, bookcase: 0.25, rack: 0.12, bench: 0.28, cabinet: 0.05, counter: 0 };
+const BACK = { shelf: 0.23, bookcase: 0.25, rack: 0.12, bench: 0.28, cabinet: 0.05, counter: 0, clotheswall: 0.23 };
 
 const noise = (x, y, z = 0) => { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); };
 
 // Unit shapes, ready turned four ways. Cylinders stand up, `disc` and `wheel` face the front, `long` lies along x.
+// `soft` is a box with its edges taken off, for cushions; `coat` one narrowed at the shoulders, for clothes on a rail.
 let shapes, stock, goods = {}; // stock: library/library.json. goods: models/goods.json, and goods-low.json as goods.low
 function makeShapes(THREE) {
   const cylinder = (...a) => new THREE.CylinderGeometry(0.5, 0.5, 1, ...a), ring = new THREE.TorusGeometry(0.5, 0.045, 5, 18);
+  const bevel = () => { // a 3x3x3 grid of faces, with only the middle ones left on the outside
+    const g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3), p = g.attributes.position, near = v => Math.abs(v) < 0.4;
+    for (let i = 0; i < p.count; i++) { const v = [p.getX(i), p.getY(i), p.getZ(i)], edges = v.filter(a => !near(a)).length; p.setXYZ(i, ...v.map(a => near(a) ? Math.sign(a) * 0.36 : Math.sign(a) * (edges > 2 ? 0.44 : edges > 1 ? 0.46 : 0.5))); }
+    return g;
+  };
+  const coat = () => { const g = new THREE.BoxGeometry(1, 1, 1, 1, 2, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 0.4) p.setXYZ(i, p.getX(i) * 0.6, y, p.getZ(i) * 0.4); else if (y > -0.4) p.setY(i, 0.36); } return g; };
   const all = {
-    barrel: cylinder(10), ball: new THREE.IcosahedronGeometry(0.5, 1), sphere: new THREE.SphereGeometry(0.5, 40, 24), cone: new THREE.ConeGeometry(0.5, 1, 7), dome: new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2),
+    soft: bevel(), coat: coat(), barrel: cylinder(10), ball: new THREE.IcosahedronGeometry(0.5, 1), sphere: new THREE.SphereGeometry(0.5, 40, 24), cone: new THREE.ConeGeometry(0.5, 1, 7), dome: new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2),
     disc: cylinder(18).rotateX(Math.PI / 2), wheel: cylinder(12).rotateX(Math.PI / 2), long: cylinder(8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), ring, hoop: ring.clone().rotateX(Math.PI / 2),
   };
   return Object.fromEntries(Object.entries(all).map(([k, g]) => [k, [0, 1, 2, 3].map(n => (g.index ? g.toNonIndexed() : g.clone()).rotateY(n * Math.PI / 2))]));
@@ -39,6 +46,12 @@ function painter(B, L, map, p, back = 0) {
     r: () => noise(n++, 3.7),
     box(mat, tint, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.box(mat, tint, a, y, b, odd ? d : w, h, odd ? w : d); },
     shape(mat, tint, geometry, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.shape(mat, tint, geometry[p.turn], a, y, b, odd ? d : w, h, odd ? w : d); },
+    // Only the front and top of a box, and the sides asked for (toward -x, toward +x): for things packed in rows. Negative d faces it the other way.
+    slab(mat, tint, x, y, z, w, h, d, low, high) {
+      const s = Math.sign(d), a = x - s * w / 2, b = x + s * w / 2, f = z + d / 2, k = z - d / 2, face = (...c) => B.quad(mat, tint, ...c.map(at)), side = (e, k, f) => face([e, y, f], [e, y, k], [e, y + h, k], [e, y + h, f]);
+      face([a, y, f], [b, y, f], [b, y + h, f], [a, y + h, f]); face([a, y + h, k], [a, y + h, f], [b, y + h, f], [b, y + h, k]);
+      if (low) side(x - w / 2, z + Math.abs(d) / 2, z - Math.abs(d) / 2); if (high) side(x + w / 2, z - Math.abs(d) / 2, z + Math.abs(d) / 2);
+    },
     tube(mat, tint, a, b, r0, r1) { B.tube(mat, tint, at(a), at(b), r0, r1); },
     spike(mat, tint, a, b, r) { B.tube(mat, tint, at(a), at(b), r, 0.005); },
     // A flat pointed leaf, bent once.
@@ -129,6 +142,7 @@ function bake(THREE, group, light) {
 // Source: https://github.com/mrdoob/three.js/blob/r188/src/renderers/shaders/ShaderChunk/lights_fragment_begin.glsl.js
 const surfaces = new Map(), pending = [];
 let plain = false; // medium and low quality: colour textures only
+let comic, inked = false; // comic.js, loaded when first asked for, and whether this level is drawn that way
 function lampLit(material) {
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'attribute vec3 litSoft, litLamp, litFrom; varying vec3 vSoft, vLamp, vFrom;\n' + shader.vertexShader
@@ -143,6 +157,7 @@ function lampLit(material) {
   return material;
 }
 const surface = { get(name) {
+  if (inked) return comic.material(name);
   const id = plain ? name + ' plain' : name;
   if (surfaces.has(id)) return surfaces.get(id);
   const { THREE, materials, renderer } = world;
@@ -245,7 +260,7 @@ function shell(map, L, base, upper, cap) {
       const f = wild(x, y) ? L.den.floor : floors.get(id) || L.floor, check = f[0] === 'checker'; // two tints of plain marble, half a square each
       for (let k = 0; k < 4; k++) {
         const a = x + (k & 1) / 2, b = y + (k >> 1) / 2;
-        base.quad(check ? 'marble' : f[0], check ? f[1 + ((k & 1) + (k >> 1)) % 2] : f[1], spot(a, b, 0), spot(a, b + 0.5, 0), spot(a + 0.5, b + 0.5, 0), spot(a + 0.5, b, 0));
+        base.quad(check ? (inked ? 'check' : 'marble') : f[0], check ? f[1 + ((k & 1) + (k >> 1)) % 2] : f[1], spot(a, b, 0), spot(a, b + 0.5, 0), spot(a + 0.5, b + 0.5, 0), spot(a + 0.5, b, 0));
       }
     }
     if (wet(v)) {
@@ -337,11 +352,16 @@ function measure(g) { // [width, height, depth] in squares
   if (!measured.has(g)) measured.set(g, [0, 1, 2].map(k => { const v = g.v.filter((_, i) => i % 3 === k); return (Math.max(...v) - Math.min(...v)) / 1000; }));
   return measured.get(g);
 }
-// The same thing seen from across a hall: a box in its main colour. Long thin things keep their shape.
+// The same thing seen from across a hall: a box in its main colour, or two for a bottle. Other long thin things keep their shape.
 function crude(name) {
-  const g = goods.low[name], [w, h, d] = measure(g), [x, y, z] = [w * 440, h * 960, d * 440];
-  if (Math.min(w, h, d) < Math.max(w, h, d) * 0.3 || g.f.reduce((n, f) => n + f.length, 0) < 100) return g;
-  return { v: [-x, 0, -z, x, 0, -z, x, 0, z, -x, 0, z, -x, y, -z, x, y, -z, x, y, z, -x, y, z], f: [[g.f.reduce((a, b) => b.length > a.length ? b : a)[0], 4, 7, 6, 4, 6, 5, 3, 2, 6, 3, 6, 7, 2, 1, 5, 2, 5, 6, 1, 0, 4, 1, 4, 5, 0, 3, 7, 0, 7, 4]] };
+  const g = goods.low[name], [w, h, d] = measure(g), bottle = h > Math.max(w, d) * 2.5 && Math.min(w, d) > Math.max(w, d) * 0.6;
+  if (!bottle && Math.min(w, h, d) < Math.max(w, h, d) * 0.3 || g.f.reduce((n, f) => n + f.length, 0) < 100) return g;
+  const v = [], main = [g.f.reduce((a, b) => b.length > a.length ? b : a)[0]];
+  for (const [wide, from, to] of bottle ? [[440, 0, 600], [180, 600, 960]] : [[440, 0, 960]]) {
+    const [x, y, z, base, n] = [w * wide, h * to, d * wide, h * from, v.length / 3];
+    v.push(-x, base, -z, x, base, -z, x, base, z, -x, base, z, -x, y, -z, x, y, -z, x, y, z, -x, y, z); main.push(...[4, 7, 6, 4, 6, 5, 3, 2, 6, 3, 6, 7, 2, 1, 5, 2, 5, 6, 1, 0, 4, 1, 4, 5, 0, 3, 7, 0, 7, 4].map(k => k + n));
+  }
+  return { v, f: [main] };
 }
 // One thing as triangles with flat colours. part.x: takes the copy's own tint, part.y: metal.
 const cut = new Map();
@@ -360,6 +380,7 @@ function goodShape(THREE, name, set) {
   return g;
 }
 function goodsMaterial(THREE) {
+  if (inked) return comic.material('goods');
   if (surfaces.has('goods')) return surfaces.get('goods');
   const made = lampLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide })), lamps = made.onBeforeCompile;
   made.onBeforeCompile = shader => {
@@ -401,9 +422,10 @@ function lay(THREE, list = [], light, quality) {
 async function show(el, map, own) {
   const turn = ++latest;
   await prepare(el);
-  const { THREE, scene } = world, L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), quality = ['low', 'medium'].includes(L.quality) ? L.quality : 'high', wanted = new Map(), modelled = new Map();
+  if (map.art === 'comic' || own?.art === 'comic') comic ||= await (await import('./comic.js')).default(world);
+  const { THREE, scene } = world, drawn = (own?.art || map.art) === 'comic', L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), quality = ['low', 'medium'].includes(L.quality) ? L.quality : 'high', wanted = new Map(), modelled = new Map();
   const against = p => { const a = p.turn * Math.PI / 2; return map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL; }; // its back to a wall
-  for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, noise(p.x, p.y, map.seed), !against(p)); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
+  if (!drawn) for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, noise(p.x, p.y, map.seed), !against(p), map.kind); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
   L.quality = quality;
   await world.quality(quality); // the town's own switch: model folder, sharpness, shared textures
   for (const name of wanted.keys()) PROPS[name] ||= [1, 0.7];
@@ -411,10 +433,11 @@ async function show(el, map, own) {
   // An indoor square is half a town square, so textures cover twice as many squares.
   const outdoors = { ...SCALE }, group = new THREE.Group(), leaves = [];
   const finish = (B, name) => Object.assign(B.build(), { name });
-  plain = quality !== 'high';
+  plain = quality !== 'high'; inked = drawn;
   try {
     for (const k in SCALE) SCALE[k] *= 1.7;
     for (const k in stock) SCALE[k] = stock[k][3];
+    if (drawn) for (const k of [...Object.keys(outdoors), ...Object.keys(stock)]) SCALE[k] = comic.scale(k) || SCALE[k];
     const [base, upper, cap] = [0, 0, 0].map(() => builder(THREE, surface));
     shell(map, L, base, upper, cap);
     const deep = caverns(map), rocky = { ...L, rough: true, stone: L.den?.wall || L.stone }; // furniture in a cavern is drawn as it is in a cave
@@ -468,13 +491,15 @@ async function show(el, map, own) {
     });
     group.add(mesh);
   }
-  await Promise.all(pending.splice(0));
+  await Promise.all([...pending.splice(0), drawn && comic.ready()]);
   if (turn !== latest) return group.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); // a newer interior was asked for meanwhile
 
   if (world.group) { scene.remove(world.group); world.group.traverse(o => { if (o.isMesh) o.geometry.dispose(); o.dispose?.(); }); }
   doors = leaves;
   world.group = group;
   scene.add(group);
+  world.comic = false; // the town's own comic era has another pass
+  if (drawn) comic.enter(group, map, quality); else comic?.leave();
   scene.background = new THREE.Color('#0c0d10');
   scene.environment = environment(THREE, world.renderer, '#c8ccd4', '#a8a8a8');
   scene.environmentIntensity = 1.2;

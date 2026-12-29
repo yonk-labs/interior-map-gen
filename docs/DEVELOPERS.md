@@ -10,6 +10,7 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', size: 'small', era:
 
 - Leave anything out and the seed picks it. A `name` alone is enough to say what kind of place it is.
 - A seed can be a number or any text, so a door's id works.
+- `art: 'comic'` marks the level to be drawn in ink. The layout stays the same. The town's `comic`, `comicmedieval` and `comicfuture` work as an `era` too.
 - An unknown kind, era or size is reported in the console and picked by the seed instead. An unknown `name` only labels the level.
 - It also runs in Node: `require('./public/interior.js').interior({ ... })`.
 - The result is described in [MAP-FORMAT.md](MAP-FORMAT.md). A large dungeon takes just under a second to build, so allow for a short fade.
@@ -45,7 +46,7 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', size: 'small', era:
 
 | Call | What it does |
 |---|---|
-| `indoors.show(element, map, options)` | Builds the 3D view. `options.quality` is `high`, `medium` or `low`. Set `map.surface` and `map.light` first to dress it differently |
+| `indoors.show(element, map, options)` | Builds the 3D view. `options.quality` is `high`, `medium` or `low`. `options.art` (`comic` or `realistic`) overrides the level's own. Set `map.surface` and `map.light` first to dress it differently |
 | `indoors.walk(map, on, element, from, { floor, leave })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The two callbacks are kept from the first call |
 | `indoors.where()` | Where the walker is: `{ x, z, yaw }` in squares |
 | `indoors.cells`, `cellAt`, `label` | Grid coordinates |
@@ -60,7 +61,7 @@ The links have to become real files:
 cp -rL public my-game/
 ```
 
-The copy is about 47 MB and loads nothing from the internet. Half of it is the surface library: folders in `library/` that your levels never use can go.
+The copy is about 48 MB and loads nothing from the internet. Half of it is the surface library: folders in `library/` that your levels never use can go.
 
 ## Files
 
@@ -70,6 +71,7 @@ The copy is about 47 MB and loads nothing from the internet. Half of it is the s
 | `public/looks.js` | What each era, surface and light looks like |
 | `public/pieces.js` | Draws every piece of furniture, and what stands on the shelves |
 | `public/view.js` | 3D scene, lamp light, quality levels |
+| `public/comic.js`, `comic/` | The comic look: ink shaders, 22 painted tiles, and `comic.json`, which says which tile and colour each surface gets. Loaded only when a level asks for it |
 | `public/walk.js` | Walking, collision, touch |
 | `public/grid.js` | Square and hex coordinates |
 | `public/index.html`, `library.html` | The generator page and the surface library |
@@ -82,6 +84,7 @@ The copy is about 47 MB and loads nothing from the internet. Half of it is the s
 1. The seed fills in whatever was not asked for.
 2. The place's layout in `LAYOUTS` draws walls, rooms, doors and stairs, then furnishes each room.
 3. The result is checked: everything reachable, no blocked doors, no empty rooms. If it fails, the next attempt uses new dice.
+4. Some furniture is swapped for another make of the same size, such as a sofa for a couch or desks for cubicles. This has its own dice, so walls, rooms and spots never depend on it.
 
 Every choice uses seeded dice, so adding or reordering one changes what old seeds give.
 
@@ -96,7 +99,7 @@ Every choice uses seeded dice, so adding or reordering one changes what old seed
 ```sh
 node test.js                 # every place, era and size, 50 seeds each, and every piece in every look (about 50 s)
 node test.js 5 cave          # five seeds of one place
-python3 tools/playtest.py    # plays it in a real browser (about 70 s; needs the server, Playwright and a graphics card)
+python3 tools/playtest.py    # plays it in a real browser (about 95 s; needs the server, Playwright and a graphics card)
 ```
 
 The play-test walks to the far end of levels with real key presses, takes the stairs both ways, tries all quality levels, walks on a phone-sized touch screen, and checks that nothing comes from the internet.
@@ -104,6 +107,8 @@ The play-test walks to the far end of levels with real key presses, takes the st
 ## Add things
 
 - **A shop type:** add its name to `NAMES` and its furniture to `STOCK` in `interior.js`, then what it sells to `BY_NAME` in `pieces.js`.
+- **Another make of a piece:** add it to `PIECES` with the same size and height class, to `MAKES` and its eras to `MADE` in `interior.js`, and draw it in `DRAW` in `pieces.js`. A piece is a few boxes and shapes that look full, not separate items.
+- **A comic surface:** describe the tile in `art-src/comic/prompts.json`, paint it with any image model, list the surfaces it stands in for under `TILES` in `tools/comic.py`, then run `python3 -I tools/comic.py /folder/with/pngs name`. That makes it seamless and rewrites `public/comic/comic.json`.
 - **A size:** change `SIZES` in `interior.js`.
 - **A thing for the shelves:** add it to `tools/goods.py`, run `blender -b --python tools/goods.py`, then name it in one of the lists at the top of `pieces.js`.
 - **A weapon:** describe it in `ARMS` in `tools/arms.py` and run `tools/arms.py name` (15 Meshy credits). If words alone get it wrong, describe a side view in `DRAWN` and run `tools/arms.py --draw name` first (4 credits). Look at the result, then list it with a size in `tools/goods.py`. Use plain descriptions, not brand names.
@@ -121,6 +126,7 @@ The play-test walks to the far end of levels with real key presses, takes the st
 | Surfaces | CC0, from ambientCG (`public/library/SOURCES.txt`) |
 | Furniture models | Made for this project with Meshy |
 | Weapons | Made for this project with Meshy, from words alone (`art-src/arms/made.json` has the words, date and task of each) |
+| Comic floors and walls | Made for this project with GPT Image (`art-src/comic/prompts.json` has the words) |
 | Food, garden tools | CC0, from Kenney |
 | Other goods, such as hand tools and boxes | Drawn for this project in `tools/goods.py` |
 | The town's code | MIT, from the [town generator](https://github.com/Yonk-labs/exterior-map-gen) |

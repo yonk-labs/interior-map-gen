@@ -22,3 +22,12 @@
 - 2026-12-28: Every weapon is our own, made with Meshy from words alone: no bought packs, no outside pictures, no brand names in what we ask for. This removes the licence limit above.
 - 2026-12-28: The public home is `Yonk-labs/interior-map-gen`, with a GitHub Pages site. It fetches the town (`Yonk-labs/exterior-map-gen`) when it publishes, so there is still one copy of the town's code.
 - 2026-12-28: MIT licence, the same as the town generator.
+- 2026-12-28: Matt asked for libraries and science labs. They are the tenth and eleventh places, in all nine eras: a lab is an alchemist's workshop before there was science. The town's Victorian `Library` opens the library.
+- 2026-12-28: Bigger labs use the office block's layout with their own rooms, so corridors, lobby and stairs are shared code.
+- 2026-12-28: A seed with the place left on random can now pick something else, because the list is longer. Seeds for a chosen place are unchanged.
+- 2026-12-29: Matt asked for a comic look in the generator itself. It is an art style, not an era: `art: 'comic'` works with every place and era, and never changes the layout. The town's `comic`, `comicmedieval` and `comicfuture` eras are accepted as names for it.
+- 2026-12-29: Comic floors and walls are painted by an image model (Matt's pick) and tinted per surface. Furniture is drawn by code. It has to look good when walking, not only from above.
+- 2026-12-29: Matt asked for more furniture: beds, couches, armchairs, cubicles, desks, server racks, clothing racks. It gives the impression of a full room; nothing is a separate item to take.
+- 2026-12-29: New makes of furniture replace old ones of the same size after the layout is settled, with their own dice. So a chosen place and seed keeps its rooms, walls and spots, but can have a couch where it had a sofa.
+- 2026-12-29: Clothing stores are a shop type in every era (Tailor, Outfitter or Clothing Store). A shop with its type left on random can now be one (about one in four), picked with its own dice, so every other shop keeps its seed. Named types are unchanged.
+- 2026-12-29: In comic, the grid and anything a game adds to the scene are drawn as they are, after the inked room: no ink lines and no shadow. The room still hides them.

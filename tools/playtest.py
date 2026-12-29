@@ -76,11 +76,12 @@ async def main():
             await browser.close()
 
         # Full-size window, on its own, after the rest: is it smooth?
-        async def smooth(kind, size, era, seed, grid=''):
+        async def smooth(kind, size, era, seed, grid='', art='', name=''):
             browser, tab = await page(); await tab.set_viewport_size({'width': 1600, 'height': 900})
-            await tab.goto(f'{URL}?kind={kind}&size={size}&era={era}&seed={seed}&grid={grid}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
+            await tab.goto(f'{URL}?kind={kind}&size={size}&era={era}&seed={seed}&grid={grid}&art={art}&name={name}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
             r = await tab.evaluate(WALK, await tab.evaluate("[...level.spawns.B[0], 4]"))
-            check(r['fps'] >= 45, f"{size} {kind}: {r['fps']} frames a second at 1600x900{grid and ' with the ' + grid + ' grid'}")
+            drawn = await tab.evaluate("(() => { const r = world.renderer; r.info.autoReset = false; r.info.reset(); r.render(world.scene, world.camera); r.info.autoReset = true; return r.info.render.triangles; })()") # every pass: comic has several
+            check(r['fps'] >= 45 and drawn <= 550000, f"{size} {name or kind}{art and ' in ' + art}: {r['fps']} frames a second at 1600x900{grid and ' with the ' + grid + ' grid'}, {drawn} triangles")
             await browser.close()
 
         # The page itself, by hand.
@@ -102,6 +103,12 @@ async def main():
             spot = await tab.evaluate("JSON.stringify(indoors.where())")
             await tab.select_option('#light', 'torch'); await tab.wait_for_function(READY); await tab.wait_for_timeout(200)
             check(spot == await tab.evaluate("JSON.stringify(indoors.where())"), 'changing the light while walking keeps your place')
+            # Comic and back, where you stand.
+            still, layout = tab.locator('#view3d'), 'JSON.stringify([level.tiles, level.props])'; await tab.wait_for_timeout(300); real, was = await still.screenshot(), await tab.evaluate(layout)
+            await tab.select_option('#art', 'comic'); await tab.wait_for_function(READY); await tab.wait_for_timeout(300); ink = await still.screenshot()
+            check(ink != real and spot == await tab.evaluate("JSON.stringify(indoors.where())") and was == await tab.evaluate(layout), 'comic redraws the same rooms from where you stand')
+            await tab.wait_for_timeout(300); drawn = await tab.evaluate("world.renderer.info.render.frame"); await tab.wait_for_timeout(500); check(drawn == await tab.evaluate("world.renderer.info.render.frame"), 'a still view in comic draws nothing')
+            await tab.select_option('#art', 'realistic'); await tab.wait_for_function(READY); await tab.wait_for_timeout(300); check(real == await still.screenshot(), 'turning comic off brings back exactly the same picture')
             await tab.wait_for_timeout(300); drawn = await tab.evaluate("world.renderer.info.render.frame"); await tab.wait_for_timeout(700)
             check(drawn == await tab.evaluate("world.renderer.info.render.frame"), 'a still view draws nothing')
             await tab.evaluate("document.activeElement.blur()"); await tab.keyboard.press('Escape'); await tab.wait_for_timeout(300)
@@ -169,12 +176,36 @@ async def main():
             check('houses' in await alone.inner_text('body') and 'git clone' in await alone.inner_text('body'), 'without the houses project, the page says what to do')
             await browser.close()
 
-        jobs = [controls(), quality(), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11),
-                cross('shop', 'small', 'west', 4), cross('shop', 'medium', 'modern', 4, 'Gun Range'), cross('shop', 'large', 'modern', 4, 'Hardware Store'), cross('restaurant', 'large', 'fifties', 2), cross('prison', 'large', 'modern', 4), cross('sewer', 'medium', 'modern', 3), explore('dungeon', 'large', 'medieval', 6)]
+        # Comic: the grid and a game's own objects show, behind walls too, and slow or failed drawings do not leave black rooms.
+        async def comic():
+            browser, tab = await page(); url = f'{URL}?kind=shop&name=Grocery&era=modern&size=small&seed=3&art=comic'
+            await tab.goto(url); await tab.wait_for_function(READY, timeout=20000); still = tab.locator('#view3d'); await tab.wait_for_timeout(300); bare = await still.screenshot()
+            await tab.select_option('#grid', 'square'); await tab.wait_for_timeout(300); check(bare != await still.screenshot(), 'comic shows the grid')
+            await tab.select_option('#grid', ''); await tab.wait_for_timeout(300); check(bare == await still.screenshot(), 'comic without the grid is the same picture again')
+            pink = """([x, y, z]) => { const { THREE, scene, camera, renderer } = world, box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#ff00ff', toneMapped: false })); box.position.set(x, y, z); scene.add(box); renderer.render(scene, camera);
+              const gl = renderer.getContext(), at = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4); gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, at); scene.remove(box); renderer.render(scene, camera);
+              let n = 0; for (let i = 0; i < at.length; i += 4) n += at[i] > 240 && at[i + 1] < 15 && at[i + 2] > 240; return n; }"""
+            seen, under = await tab.evaluate(pink, [5, 4, 5]), await tab.evaluate(pink, [5, -1, 5])
+            check(seen > 100 and under == 0, f"comic shows a game's own objects, and the floor hides what is under it: {seen} and {under} pixels")
+            await browser.close()
+            dark = "(() => { const { renderer, scene, camera } = world; renderer.render(scene, camera); const gl = renderer.getContext(), at = new Uint8Array(4), v = new world.THREE.Vector3(level.start.x + .5, 0, level.start.y + .5).project(camera); gl.readPixels((v.x + 1) / 2 * gl.drawingBufferWidth, (v.y + 1) / 2 * gl.drawingBufferHeight, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, at); return at[0] + at[1] + at[2]; })()"
+            browser, tab = await page(); held = asyncio.Event()
+            async def slow(route): await held.wait(); await route.continue_()
+            await tab.route('**/comic/*.jpg', slow); await tab.goto(url); await tab.wait_for_function("document.getElementById('light').options.length > 1"); await tab.wait_for_timeout(1500)
+            await tab.select_option('#light', 'torch'); await tab.wait_for_timeout(1500); early = await tab.evaluate("!!world?.group"); held.set(); await tab.wait_for_function(READY, timeout=20000)
+            check(not early and await tab.evaluate(dark) > 90, 'a change while comic drawings load waits for them')
+            await browser.close()
+            browser, tab = await page(); found = len(problems); await tab.route('**/comic/*.jpg', lambda r: r.fulfill(status=404, body='')); await tab.goto(url); await tab.wait_for_function("document.getElementById('info').textContent.includes('missing')", timeout=20000)
+            await tab.unroute('**/comic/*.jpg'); await tab.select_option('#light', 'torch'); await tab.wait_for_function(READY, timeout=20000); problems[found:] = [x for x in problems[found:] if '404' not in x and 'jpg is missing' not in x] # the page says so, as it should
+            check(await tab.evaluate(dark) > 90, 'comic drawings that failed are fetched again')
+            await browser.close()
+
+        jobs = [controls(), quality(), comic(), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11), stairs('library', 'large', 'victorian', 4), stairs('lab', 'large', 'future', 4),
+                cross('shop', 'small', 'west', 4), cross('shop', 'medium', 'modern', 4, 'Gun Range'), cross('shop', 'large', 'modern', 4, 'Hardware Store'), cross('shop', 'large', 'modern', 4, 'Clothing Store'), cross('shop', 'small', 'comicmedieval', 4, 'Tailor'), cross('office', 'medium', 'comicfuture', 4), cross('restaurant', 'large', 'fifties', 2), cross('prison', 'large', 'modern', 4), cross('library', 'small', 'japan', 2), cross('lab', 'small', 'medieval', 1), cross('sewer', 'medium', 'modern', 3), explore('dungeon', 'large', 'medieval', 6)]
         for r in await asyncio.gather(*map(taking_turns, jobs), return_exceptions=True):
             if isinstance(r, Exception): problems.append(f'{type(r).__name__}: {str(r)[:300]}')
-        for place in (('dungeon', 'large', 'castle', 3, 'hex'), ('office', 'large', 'modern', 3), ('cave', 'large', 'west', 3)): await smooth(*place)
+        for place in (('dungeon', 'large', 'castle', 3, 'hex'), ('office', 'large', 'modern', 3), ('library', 'large', 'modern', 7), ('lab', 'large', 'medieval', 2), ('cave', 'large', 'west', 3), ('shop', 'large', 'modern', 3, '', '', 'Clothing Store'), ('office', 'large', 'modern', 3, '', 'comic'), ('lab', 'large', 'medieval', 2, '', 'comic')): await smooth(*place)
     print('\n'.join('ok    ' + d for d in done)); print('\n'.join('FAIL  ' + x for x in problems))
     sys.exit(bool(problems))
 
-asyncio.run(asyncio.wait_for(main(), 110))
+asyncio.run(asyncio.wait_for(main(), 160))

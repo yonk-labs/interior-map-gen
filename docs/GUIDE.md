@@ -2,7 +2,7 @@
 
 Makes interiors for RPGs and tactical games: places to battle, walk, shop and live in. Each one is its own level, in the same map format as the towns in `houses`. The same choices and seed always give the same interior.
 
-![Nine kinds of place](images/places.jpg)
+![Eleven kinds of place](images/places.jpg)
 
 ## Start it
 
@@ -28,19 +28,20 @@ Open `http://localhost:8091/`. To reach it from a phone on the same network, use
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Place | Shop, Restaurant, Home, Hotel, Office, Prison, Dungeon, Sewer, Cave | The layout rules |
+| Place | Shop, Restaurant, Home, Hotel, Office, Library, Science lab, Prison, Dungeon, Sewer, Cave | The layout rules |
 | Type | Depends on place and era, such as Blacksmith or Bank | Name, stock and furniture |
 | Size | Small, Medium, Large | Floor area and number of floors |
 | Era | Medieval, Castle, Feudal Japan, American West, Victorian, 1950s, 1990s, Modern, Future | Building style, furniture, goods, lamps |
 | Surface | Era's own, or 11 themes | What walls, floor and rock are made of |
 | Light | Era's own, or 16 kinds | Colour, strength and lamp fitting |
+| Art | Realistic, Comic | How it is drawn, see below |
 | Seed | any number | Which interior you get |
 | Floor | one entry per floor | Buildings count up, dungeons and caves count down |
 | View | 3D, Map, Tactical | See below |
 | Quality | Auto, High, Medium, Low | See below |
 | Grid | Off, Squares, Hexes | Numbered cells |
 
-Anything left on random or Any is picked by the seed. Surface, Light, Quality and Grid never change the layout.
+Anything left on random or Any is picked by the seed. Surface, Light, Art, Quality and Grid never change the layout.
 
 ## Places
 
@@ -51,6 +52,8 @@ Anything left on random or Any is picked by the seed. Surface, Light, Quality an
 | Home | Living room, kitchen corner, bedroom, bathroom. Bigger ones have a study and an upstairs |
 | Hotel | Lobby, back office, dining room or bar, floors of guest rooms |
 | Office | Open offices, meeting rooms, private offices, canteen, archive, lobby |
+| Library | Front desk, reading tables, stacks to walk between, study rooms, rare books. Upper floors are mostly stacks |
+| Science lab | Benches with glassware, fume cupboards, specimen store, test chamber. Older eras have an alchemist's workshop with furnaces and stills |
 | Prison | Front office, cell blocks, guard room, mess hall |
 | Dungeon | A maze of passages with rooms, open caverns, a treasury and a boss lair |
 | Sewer | Channels with walkways and bridges, pump rooms, a hideout |
@@ -58,17 +61,17 @@ Anything left on random or Any is picked by the seed. Surface, Light, Quality an
 
 ### Types by era
 
-| Era | Shop | Restaurant | Hotel | Office | Prison | Dungeon |
-|---|---|---|---|---|---|---|
-| Medieval | Market, Smithy, General Store | Tavern | Inn | Guild Hall | Watch House | Crypt |
-| Castle | Market, Armory | Tavern | Inn | Steward's Office | Guardhouse | Castle Dungeon |
-| Feudal Japan | Market, Forge, General Store | Teahouse | Ryokan | Magistrate | Guardhouse | Shrine Vaults |
-| American West | General Store, Blacksmith, Barber | Saloon | Boarding House | Bank | Jail | Abandoned Mine |
-| Victorian | Shop, Grocery, Foundry | Pub | Hotel | Town Hall, Bank | Prison | Catacombs |
-| 1950s | Grocery, General Store, Barber, Gas Station | Diner | Motel | Office | Prison | Fallout Shelter |
-| 1990s | Video Rental, Arcade, Mall, Grocery | Coffee Shop, Diner | Hotel | Office | Prison | Sealed Laboratory |
-| Modern | Market, Grocery, Garage, Weapons Shop, Hardware Store, Gun Range | Diner, Cocktail Bar | Hotel | Office, Bank | Prison | Bunker |
-| Future | Depot, Fabricator, Market | Cantina | Hotel | Council | Security | Derelict Station |
+| Era | Shop | Restaurant | Hotel | Office | Library | Science lab | Prison | Dungeon |
+|---|---|---|---|---|---|---|---|---|
+| Medieval | Market, Smithy, General Store, Tailor | Tavern | Inn | Guild Hall | Scriptorium | Alchemist | Watch House | Crypt |
+| Castle | Market, Armory, Tailor | Tavern | Inn | Steward's Office | Castle Library | Court Alchemist | Guardhouse | Castle Dungeon |
+| Feudal Japan | Market, Forge, General Store, Tailor | Teahouse | Ryokan | Magistrate | Scroll Hall | Apothecary | Guardhouse | Shrine Vaults |
+| American West | General Store, Blacksmith, Barber, Outfitter | Saloon | Boarding House | Bank | Reading Room | Assay Office | Jail | Abandoned Mine |
+| Victorian | Shop, Grocery, Foundry, Tailor | Pub | Hotel | Town Hall, Bank | Library, Athenaeum | Laboratory | Prison | Catacombs |
+| 1950s | Grocery, General Store, Barber, Gas Station, Clothing Store | Diner | Motel | Office | Public Library | Atomic Laboratory | Prison | Fallout Shelter |
+| 1990s | Video Rental, Arcade, Mall, Grocery, Clothing Store | Coffee Shop, Diner | Hotel | Office | Public Library, School Library | Research Laboratory, Genetics Laboratory | Prison | Sealed Laboratory |
+| Modern | Market, Grocery, Garage, Weapons Shop, Hardware Store, Gun Range, Clothing Store | Diner, Cocktail Bar | Hotel | Office, Bank | Public Library, University Library | Research Laboratory, University Laboratory | Prison | Bunker |
+| Future | Depot, Fabricator, Market, Outfitter | Cantina | Hotel | Council | Data Archive | Bio Laboratory | Security | Derelict Station |
 
 ![The same restaurant in nine eras](images/eras.jpg)
 
@@ -86,6 +89,8 @@ In squares, across and down. One square is about 1.2 m, half a town square. A st
 | Home | 10–12 x 9–11 | 13–17 x 12–15, 1–2 floors | 22–28 x 18–20, 2 floors |
 | Hotel | 20–24 x 14–16, 2 floors | 28–34 x 18–20, 2–4 floors | 46–58 x 20–23, 3–5 floors |
 | Office | 19–23 x 16–17 | 36–44 x 26–31, 1–3 floors | 60–74 x 42–50, 2–4 floors |
+| Library | 15–19 x 13–16 | 28–34 x 22–27, 1–2 floors | 46–56 x 32–40, 2–3 floors |
+| Science lab | 17–21 x 15–17 | 36–42 x 26–30, 1–2 floors | 56–68 x 40–46, 2–3 floors |
 | Prison | 14–20 wide | 28–38 wide | 58–74 wide |
 | Dungeon | 70–74 x 50–54, 2 floors | 100–108 x 72–80, 3 floors | 140–148 x 100–108, 3 floors |
 | Sewer | 46–60 x 34–44 | 70–84 x 50–60 | 104–120 x 74–86 |
@@ -121,6 +126,14 @@ Walk onto stairs to change floor. Ordinary doors swing open as you come near. Th
 
 The **Surface library** link opens every one of the 63 materials in a sample room, under any light.
 
+## Comic
+
+![The same rooms, realistic and comic](images/comic.jpg)
+
+- **Art: Comic** draws any place in ink: outlines, flat colours in two tones, dots in the shadows and painted floors and walls.
+- It is separate from the era, so there is a medieval comic, a future comic and so on. It works from above and when walking.
+- The town's own comic eras are understood in links: `era=comic` (modern rooms for now, there is no 1970s interior yet), `era=comicmedieval` and `era=comicfuture`.
+
 ## Grid coordinates
 
 ![Squares and hexes](images/grid.jpg)
@@ -135,9 +148,9 @@ The **Surface library** link opens every one of the 63 materials in a sample roo
 |---|---|---|---|---|
 | High | Colour, bumps and shine | Full, simpler further away | All | about 550,000 |
 | Medium | Colour only | Simple | All | about 335,000 |
-| Low | Colour only | Simple, boxes from 12 squares | Fewer | about 175,000 |
+| Low | Colour only | Simple, boxes from 12 squares | Fewer | about 190,000 |
 
-**Auto** means Low on touch screens and High everywhere else. The figures are for the heaviest of 12 levels, walking. Five of the large ones were timed on High and held 58 to 60 frames a second on the desktop used for testing. Speed on a real phone has not been measured.
+**Auto** means Low on touch screens and High everywhere else. The figures are for the heaviest of 18 levels. Seven of the large ones were timed on High and held 58 to 60 frames a second on the desktop used for testing. Speed on a real phone has not been measured.
 
 ![High, medium and low](images/quality.jpg)
 
@@ -149,12 +162,13 @@ Every control works in the address:
 
 | Parameter | Values |
 |---|---|
-| `kind` | `shop restaurant home hotel office prison dungeon sewer cave` |
+| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave` |
 | `name` | a type from the table above |
 | `era` | `medieval castle japan west victorian fifties nineties modern future` |
 | `size` | `small medium large` |
 | `seed` | a number |
 | `level` | floor, from 0 |
+| `art` | `realistic comic` |
 | `surface`, `light` | a name from the lists above; a paper lantern is `paper` |
 | `view` | `3d map tactical` |
 | `quality` | `auto high medium low` |

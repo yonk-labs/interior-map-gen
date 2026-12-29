@@ -91,7 +91,9 @@ for (const kind of ['home', 'hotel', 'office'].filter(k => k === only)) for (let
 if (only !== 'general') return;
 // Nothing asked for: the seed picks, and picks widely. Nonsense is ignored rather than crashing.
 const mix = new Set(Array.from({ length: 400 }, (_, seed) => { const m = interior({ seed }); return m.kind + m.era; }));
-assert(mix.size > 70, `random picks only ${mix.size} of 81`);
+assert(mix.size > 80, `random picks only ${mix.size} of ${KINDS.length * ERAS.length}`);
+// Shops with no type asked for keep the one they had before clothing stores came.
+assert.strictEqual([1, 2, 3, 4, 5, 6].map(seed => interior({ kind: 'shop', era: 'modern', size: 'small', seed }).name).join(), 'Grocery,Gun Range,Grocery,Gun Range,Weapons Shop,Grocery');
 interior({ kind: 'spaceship', era: 'disco', seed: 'abc', level: 99 });
 interior({ seed: -5 });
 // Sizes mean something: every large one is bigger than every medium one, and so on. Dungeons are at least the size of a town map.
@@ -105,6 +107,26 @@ for (const size of SIZES) for (let seed = 0; seed < 40; seed++) {
   const { props, tiles } = interior({ kind: 'shop', name: 'Gun Range', size, seed }), lanes = props.filter(q => q.piece === 'lane');
   for (const l of lanes) assert(props.some(q => q.piece === 'target' && q.x === l.x && q.y < l.y - 1), `gun range ${size} ${seed}: no target in lane ${l.x}`);
   assert(tiles[lanes[0].y].some(v => v === T.FLOOR), `gun range ${size} ${seed}: no way past the booths`);
+}
+// A laboratory: whoever works there sits at a bench, and a bigger one has a test chamber with its machine. The town's Library opens a library.
+for (const size of SIZES) for (let seed = 0; seed < 40; seed++) {
+  const { props, spots, rooms } = interior({ kind: 'lab', size, seed }), inside = (q, s) => s.x >= q.x && s.x < q.x + q.w && s.y >= q.y && s.y < q.y + q.h;
+  for (const s of spots.filter(s => s.type === 'worker')) assert(props.some(q => q.piece === 'labbench' && DIRS.some(([i, j]) => inside(q, { x: s.x + i, y: s.y + j }))), `lab ${size} ${seed}: a worker at ${s.x},${s.y} with no bench`);
+  if (size !== 'small') assert(rooms.some(r => r.type === 'test chamber' && props.some(q => q.piece === 'apparatus' && inside(r, q))), `lab ${size} ${seed}: no test chamber`);
+  assert.strictEqual(interior({ name: 'Library', size, seed }).kind, 'library');
+}
+// Comic is a way of drawing: it never changes the layout, and only a map that asked for it says so. The town's inked eras are their base era in comic.
+for (const kind of KINDS) for (const era of ERAS) {
+  const plain = interior({ kind, era, size: 'small', seed: 3 }), { art, ...rest } = interior({ kind, era, size: 'small', seed: 3, art: 'comic' });
+  assert(!('art' in plain) && art === 'comic', `${kind}/${era}: art is ${art}`); assert.deepStrictEqual(rest, plain, `${kind}/${era}: comic changes the layout`);
+}
+for (const [town, era] of [['comic', 'modern'], ['comicmedieval', 'medieval'], ['comicfuture', 'future']]) assert.deepStrictEqual(interior({ kind: 'home', era: town, seed: 3 }), interior({ kind: 'home', era, art: 'comic', seed: 3 }), town);
+// Every piece turns up somewhere, and feudal Japan keeps its own furniture.
+{
+  const met = new Set(), gather = (o, list = met) => { for (let level = 0, n = 1; level < n; level++) { const m = interior({ ...o, level }); n = m.levels; for (const q of m.props) list.add(q.piece); } return list; };
+  for (const era of ERAS) { for (const kind of KINDS) for (let seed = 1; seed < (['dungeon', 'sewer', 'cave'].includes(kind) ? 2 : 6); seed++) gather({ kind, era, size: 'medium', seed }); for (const name of NAMES.shop[era]) gather({ kind: 'shop', era, name, size: 'medium', seed: 2 }); }
+  assert.deepStrictEqual(Object.keys(PIECES).filter(k => !met.has(k)), [], 'pieces no place uses');
+  for (const kind of ['home', 'hotel']) for (let seed = 1; seed < 9; seed++) for (const k of gather({ kind, era: 'japan', seed }, new Set())) assert(!['couch', 'wingchair', 'recliner', 'canopybed', 'platformbed', 'ironbed', 'brassbed', 'nightstand', 'dresser'].includes(k), `a ${k} in feudal Japan`);
 }
 // The grid: square numbers are the level's own; hexes cover every open square and join up wherever squares do.
 const { cells, cellAt } = require('./public/grid.js');
@@ -122,7 +144,7 @@ for (const kind in NAMES) for (const era in NAMES[kind]) for (const name of NAME
   const m = interior({ kind, name, size: 'small', seed: 5 });
   assert(m.name === name && NAMES[kind][m.era].includes(name), `${name} came out as ${m.name} in ${m.era}`);
 }
-console.log(`general    ${mix.size} of 81 kind and era pairs in 400 random seeds`);
+console.log(`general    ${mix.size} of ${KINDS.length * ERAS.length} kind and era pairs in 400 random seeds`);
 
 // (A stove counts as low: only its thin chimney goes higher.)
 // Every piece can be drawn in every look, stays on its own squares, and names only surfaces that exist.
@@ -144,12 +166,17 @@ for (const [n, m] of Object.entries(arms)) assert(m.task && m.prompt && fs.exist
 assert.deepStrictEqual([...converter.matchAll(/^([A-Z]+) = '([^']*%s[^']*)'/gm)].map(m => m[1]), ['KENNEY', 'ARMS'], 'goods come from Kenney (CC0) and our own weapons only');
 const goods = require('./public/models/goods.json'), simple = require('./public/models/goods-low.json'), hung = new Set(), size = name => { assert(goods[name], `no ${name} in goods.json`); return [0, 1, 2].map(k => { let lo = 1e9, hi = -1e9; for (let i = k; i < goods[name].v.length; i += 3) { lo = Math.min(lo, goods[name].v[i]); hi = Math.max(hi, goods[name].v[i]); } return (hi - lo) / 1000; }); }, measured = {};
 assert.deepStrictEqual(Object.keys(goods), Object.keys(simple), 'the same goods at both detail levels');
+const inked = require('./public/comic/comic.json'), undrawn = new Set(Object.keys(library).filter(k => !inked.surfaces[k]));
+for (const k in inked.tiles) assert(fs.existsSync(`${__dirname}/public/comic/${k}.jpg`), `comic: no tile ${k}`);
+for (const [k, [, main]] of Object.entries(inked.tiles)) { const c = [1, 3, 5].map(i => parseInt(main.slice(i, i + 2), 16)); assert(Math.max(...c) < Math.min(...c) * 2.6 || !Object.values(inked.surfaces).some(([t, tint]) => t === k && /^#/.test(tint)), `comic: ${k} is too strongly coloured to tint; its greys would come out the opposite colour`); }
+for (const [k, [tile]] of Object.entries(inked.surfaces)) assert(tile === null || inked.tiles[tile], `comic: ${k} wants a tile called ${tile}`);
 const missing = new Set(), use = (id, [m, tint]) => {
   assert(/^#[0-9a-f]{3,6}$/i.test(tint), `${id}: bad tint ${m} ${tint}`);
   if (!library[m] && !['glow', 'fire', 'paint', 'leaf', 'checker', 'glass'].includes(m) && !town.includes(m)) missing.add(m);
+  if (!['glow', 'fire', 'paint', 'leaf', 'checker', 'glass'].includes(m) && !inked.surfaces[m]) undrawn.add(m);
 };
 assert.deepStrictEqual(Object.keys(DRAW).sort(), Object.keys(PIECES).sort(), 'every piece has a drawing');
-const looksTried = [...['shop', 'prison', 'dungeon', 'sewer', 'cave'].flatMap(k => ERAS.map(e => [k, e, {}])),
+const looksTried = [...['shop', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave'].flatMap(k => ERAS.map(e => [k, e, {}])),
   ...Object.keys(SURFACES).flatMap(surface => [['shop', 'modern', { surface }], ['cave', 'castle', { surface }]]), ...NAMES.shop.modern.map(name => ['shop', 'modern', { name }]), ...Object.keys(LAMPS).map(light => ['dungeon', 'castle', { light }])];
 for (const [kind, era, pick] of looksTried) {
   const L = look(kind, era, pick), of = `${kind}/${era}/${pick.surface || pick.light || ''}`;
@@ -159,16 +186,17 @@ for (const [kind, era, pick] of looksTried) {
     let n = 7;
     const point = (x, y, z) => {
       assert([x, y, z].every(Number.isFinite), `${id}: not a number`);
-      if (solid) assert(Math.abs(x) < w / 2 + 0.1 && Math.abs(z) < d / 2 + 0.1 && !(type === 'low' && y > 1.45 && piece !== 'stove'), `${id}: sticks out at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`);
+      if (solid) assert(Math.abs(x) < w / 2 + 0.1 && Math.abs(z) < d / 2 + 0.1 && !(type === 'low' && y > 1.45 && !['stove', 'canopybed'].includes(piece)) /* a pipe and four posts: you see past them */, `${id}: sticks out at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`);
     };
     for (const draw of piece === 'shelf' && ['fifties', 'nineties'].includes(era) ? [DRAW.shelf, ...Object.values(STOCK)] : [DRAW[piece]]) draw({
-      L, era, glow: L.light, name: pick.name || 'Sample', level: { kind, underground: kind !== 'shop' && kind !== 'prison' }, r: () => (n = n * 16807 % 2147483647) / 2147483647,
+      L, era, glow: L.light, name: pick.name || 'Sample', level: { kind, underground: !['shop', 'library', 'lab', 'prison'].includes(kind) }, r: () => (n = n * 16807 % 2147483647) / 2147483647,
       geo: new Proxy({}, { get: (_, k) => k }),
       box: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },
+      slab: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },
       shape: (m, t, g, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b / 2, z + c / 2); },
       tube: (m, t, a, b) => { use(id, [m, t]); point(...a); point(...b); }, spike: (m, t, a, b) => { use(id, [m, t]); point(...a); point(...b); },
       leaf: (t, a, b) => { use(id, ['leaf', t]); point(...a); point(...b); },
-      few, walled: n % 2 > 0, size: name => measured[name] ||= size(name),
+      few, walled: !few, size: name => measured[name] ||= size(name),
       good: (name, x, y, z, { tint = '#ffffff', yaw = 0, roll = 0, pitch = 0, size: k = 1 } = {}) => {
         const [w2, h2, d2] = (measured[name] ||= size(name)).map(v => v * k); hung.add(name); use(id, ['paint', tint]); assert([yaw, roll, pitch, k].every(Number.isFinite), `${id}: bad turn for ${name}`);
         for (const a of [-w2 / 2, w2 / 2]) for (const b of [0, h2]) for (const c of [-d2 / 2, d2 / 2]) { // the corners of its box, rolled, then pitched, then turned
@@ -180,5 +208,6 @@ for (const [kind, era, pick] of looksTried) {
   }
 }
 assert.deepStrictEqual([...missing], [], 'surfaces that do not exist');
+assert.deepStrictEqual([...undrawn], [], 'surfaces comic has no drawing for');
 for (const name in library) for (const f of ['color.jpg', 'normal.jpg', 'orm.jpg', 'ball.jpg', ...(library[name][4]?.glow ? ['glow.jpg'] : [])]) assert(require('fs').existsSync(`${__dirname}/public/library/${name}/${f}`), `${name}: no ${f}`);
 console.log(`looks      ${Object.keys(DRAW).length} pieces drawn in ${looksTried.length} looks · ${hung.size} of ${Object.keys(goods).length} goods used · ${Object.keys(library).length} surfaces complete`);

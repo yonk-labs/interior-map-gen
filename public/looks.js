@@ -22,7 +22,7 @@ const ERA = {
     wood: ['composite', '#f4f6f8'], dark: ['graphite', '#ffffff'], metal: ['metal', '#d0d8e0'], cloth: ['#2c4c6c', '#d07030', '#70c8c0'], rug: ['#1c3850', '#5ff0ff'], stone: ['marble', '#ffffff'], wet: ['hex', '#d8e4ec'], light: '#c8f0ff', power: 1.5, fitting: 'strip' },
 };
 // Rooms that differ from the rest of the building: a floor, by room type.
-const WET = ['kitchen', 'bathroom', 'break room'], PLAIN = ['store room', 'back office'];
+const WET = ['kitchen', 'bathroom', 'break room', 'laboratory', 'test chamber', 'specimen store'], PLAIN = ['store room', 'back office'];
 
 const UNDER = { trim: null, beams: false, dado: null, posts: false, paper: null, strip: null };
 const DEN = {

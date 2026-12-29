@@ -1,4 +1,4 @@
-// Seeded interiors: shops, restaurants, homes, hotels, offices, prisons, dungeons, sewers and caves.
+// Seeded interiors: shops, restaurants, homes, hotels, offices, libraries, science labs, prisons, dungeons, sewers and caves.
 // Same map format and tile ids as the town generator, so its line of sight works in here too:
 //   floor FLOOR · wall and rock WALL · door DOOR · low furniture COVER · tall furniture TREE
 //   prison bars FENCE · water WATER · planks over it BRIDGE. `props` says what each piece is.
@@ -19,6 +19,12 @@ const PIECES = {
   shelf: [2, 1, 'tall'], rack: [2, 1, 'tall'], bookcase: [2, 1, 'tall'], cratestack: [1, 1, 'tall'], wardrobe: [1, 1, 'tall'], cabinet: [1, 1, 'tall'], fridge: [1, 1, 'tall'],
   hearth: [2, 1, 'tall'], forge: [2, 1, 'tall'], screen: [2, 1, 'tall'], machine: [1, 1, 'tall'], arcade: [1, 1, 'tall'], jukebox: [1, 1, 'tall'], armour: [1, 1, 'tall'], mannequin: [1, 1, 'tall'],
   coffin: [1, 2, 'low'], altar: [2, 1, 'low'], throne: [1, 1, 'tall'], pillar: [1, 1, 'tall'], statue: [1, 1, 'tall'], campfire: [1, 1, 'low'], minecart: [2, 1, 'low'], console: [2, 1, 'low'], tank: [1, 1, 'tall'],
+  readingtable: [2, 1, 'low'], catalogue: [1, 1, 'low'], globe: [1, 1, 'low'], bookcart: [1, 1, 'low'],
+  labbench: [2, 1, 'low'], fumehood: [2, 1, 'tall'], skeleton: [1, 1, 'tall'], apparatus: [2, 2, 'tall'],
+  couch: [2, 1, 'low'], recliner: [1, 1, 'low'], wingchair: [1, 1, 'low'], canopybed: [2, 2, 'low'], platformbed: [2, 2, 'low'], ironbed: [1, 2, 'low'], brassbed: [2, 2, 'low'], nightstand: [1, 1, 'low'], dresser: [2, 1, 'low'],
+  cubicle: [2, 1, 'low'], standdesk: [2, 1, 'low'], execdesk: [2, 1, 'low'], serverrack: [1, 1, 'tall'],
+  clothesrack: [2, 1, 'low'], roundrack: [1, 1, 'low'], foldtable: [1, 1, 'low'], clotheswall: [2, 1, 'tall'], fittingroom: [1, 1, 'tall'],
+  hazdrum: [1, 1, 'low'], teslacoil: [1, 1, 'tall'], roboarm: [1, 1, 'tall'], cryopod: [2, 1, 'low'], generator: [2, 1, 'low'],
   lane: [1, 1, 'low'], target: [1, 1, 'low'], lumber: [2, 1, 'low'], ladder: [1, 1, 'tall'],
   stalagmite: [1, 1, 'tall'], boulder: [1, 1, 'low'], crystal: [1, 1, 'low'], valve: [1, 1, 'low'],
   stairsup: [1, 2, 'stairs'], stairsdown: [1, 2, 'stairs'],
@@ -30,15 +36,17 @@ const TILE = { low: t.COVER, tall: t.TREE };
 
 // Building names per era, so random shops are a smithy in one town and a video rental in another.
 const NAMES = {
-  shop: { medieval: ['Market', 'Smithy', 'General Store'], castle: ['Market', 'Armory'], japan: ['Market', 'Forge', 'General Store'], west: ['General Store', 'Blacksmith', 'Barber'], victorian: ['Shop', 'Grocery', 'Foundry'],
-    modern: ['Market', 'Grocery', 'Garage', 'Weapons Shop', 'Hardware Store', 'Gun Range'], fifties: ['Grocery', 'General Store', 'Barber', 'Gas Station'], nineties: ['Video Rental', 'Arcade', 'Mall', 'Grocery'], future: ['Depot', 'Fabricator', 'Market'] },
+  shop: { medieval: ['Market', 'Smithy', 'General Store', 'Tailor'], castle: ['Market', 'Armory', 'Tailor'], japan: ['Market', 'Forge', 'General Store', 'Tailor'], west: ['General Store', 'Blacksmith', 'Barber', 'Outfitter'], victorian: ['Shop', 'Grocery', 'Foundry', 'Tailor'],
+    modern: ['Market', 'Grocery', 'Garage', 'Weapons Shop', 'Hardware Store', 'Gun Range', 'Clothing Store'], fifties: ['Grocery', 'General Store', 'Barber', 'Gas Station', 'Clothing Store'], nineties: ['Video Rental', 'Arcade', 'Mall', 'Grocery', 'Clothing Store'], future: ['Depot', 'Fabricator', 'Market', 'Outfitter'] },
   restaurant: { medieval: ['Tavern'], castle: ['Tavern'], japan: ['Teahouse'], west: ['Saloon'], victorian: ['Pub'], modern: ['Diner', 'Cocktail Bar'], fifties: ['Diner'], nineties: ['Coffee Shop', 'Diner'], future: ['Cantina'] },
   hotel: { medieval: ['Inn'], castle: ['Inn'], japan: ['Ryokan'], west: ['Boarding House'], fifties: ['Motel'] },
   office: { medieval: ['Guild Hall'], castle: ['Steward\'s Office'], japan: ['Magistrate'], west: ['Bank'], victorian: ['Town Hall', 'Bank'], modern: ['Office', 'Bank'], future: ['Council'] },
+  library: { medieval: ['Scriptorium'], castle: ['Castle Library'], japan: ['Scroll Hall'], west: ['Reading Room'], victorian: ['Library', 'Athenaeum'], modern: ['Public Library', 'University Library'], fifties: ['Public Library'], nineties: ['Public Library', 'School Library'], future: ['Data Archive'] },
+  lab: { medieval: ['Alchemist'], castle: ['Court Alchemist'], japan: ['Apothecary'], west: ['Assay Office'], victorian: ['Laboratory'], modern: ['Research Laboratory', 'University Laboratory'], fifties: ['Atomic Laboratory'], nineties: ['Research Laboratory', 'Genetics Laboratory'], future: ['Bio Laboratory'] },
   prison: { medieval: ['Watch House'], castle: ['Guardhouse'], japan: ['Guardhouse'], west: ['Jail'], future: ['Security'] },
   dungeon: { medieval: ['Crypt'], castle: ['Castle Dungeon'], japan: ['Shrine Vaults'], west: ['Abandoned Mine'], victorian: ['Catacombs'], modern: ['Bunker'], fifties: ['Fallout Shelter'], nineties: ['Sealed Laboratory'], future: ['Derelict Station'] },
 };
-const KINDS = ['shop', 'restaurant', 'home', 'hotel', 'office', 'prison', 'dungeon', 'sewer', 'cave'];
+const KINDS = ['shop', 'restaurant', 'home', 'hotel', 'office', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave'];
 const ERA_LIST = ['castle', 'medieval', 'japan', 'west', 'victorian', 'fifties', 'nineties', 'modern', 'future'];
 // Width from-to, height from-to, floors from-to. (A prison's height follows from its cells.) A standard town map is 72x52,
 // and one of its squares is two of these across: a large dungeon covers as much ground as a whole town.
@@ -48,6 +56,8 @@ const SIZES = {
   home: { small: [10, 12, 9, 11], medium: [13, 17, 12, 15, 1, 2], large: [22, 28, 18, 20, 2, 2] },
   hotel: { small: [20, 24, 14, 16, 2, 2], medium: [28, 34, 18, 20, 2, 4], large: [46, 58, 20, 23, 3, 5] },
   office: { small: [19, 23, 16, 17], medium: [36, 44, 26, 31, 1, 3], large: [60, 74, 42, 50, 2, 4] },
+  library: { small: [15, 19, 13, 16], medium: [28, 34, 22, 27, 1, 2], large: [46, 56, 32, 40, 2, 3] },
+  lab: { small: [17, 21, 15, 17], medium: [36, 42, 26, 30, 1, 2], large: [56, 68, 40, 46, 2, 3] },
   prison: { small: [14, 20], medium: [28, 38], large: [58, 74] },
   dungeon: { small: [70, 74, 50, 54, 2, 2], medium: [100, 108, 72, 80, 3, 3], large: [140, 148, 100, 108, 3, 3] },
   sewer: { small: [46, 60, 34, 44], medium: [70, 84, 50, 60], large: [104, 120, 74, 86] },
@@ -55,6 +65,7 @@ const SIZES = {
   cave: { small: [46, 60, 36, 46, 1, 2], medium: [72, 84, 52, 60, 2, 2], large: [104, 120, 76, 88, 2, 3] },
 };
 const SIZE_LIST = ['small', 'medium', 'large'];
+const ARTS = ['realistic', 'comic'];
 // The size of this map. Floors of one building pass o.b, so they all come out the same.
 const area = (o, d = o) => { const [a, b, c, e] = (byName(SIZES, o) || SIZES[o.kind])[o.size]; return [d.int(a, b), c && d.int(c, e)]; };
 
@@ -64,7 +75,9 @@ const byName = (table, o) => o.kind === 'shop' && !KINDS.includes(o.name) && Obj
 const SMITH = { wall: ['rack', 'rack', 'shelf'], aisle: ['display', 'crate'], extra: ['forge', 'anvil', 'workbench', 'barrel', 'armour'] };
 const FOOD = { wall: ['shelf'], aisle: ['produce', 'shelf', 'produce'], extra: ['barrel', 'sacks', 'crate', 'fridge'] };
 const GOODS = { wall: ['shelf'], aisle: ['shelf', 'display', 'shelf'], extra: ['barrel', 'crate', 'plant', 'cabinet'] };
+const CLOTHES = { wall: ['clotheswall', 'clotheswall', 'clotheswall', 'mannequin'], aisle: ['clothesrack', 'roundrack', 'clothesrack', 'foldtable'], extra: ['fittingroom', 'fittingroom', 'mannequin', 'mannequin', 'bench', 'plant'] };
 const STOCK = {
+  'Clothing Store': CLOTHES, Tailor: CLOTHES, Outfitter: CLOTHES,
   Smithy: SMITH, Forge: SMITH, Blacksmith: SMITH, Foundry: { ...SMITH, extra: ['forge', 'anvil', 'machine', 'workbench', 'crate'] },
   Armory: { wall: ['rack'], aisle: ['armour', 'display'], extra: ['armour', 'anvil', 'chest', 'workbench'] },
   Market: FOOD, Grocery: FOOD,
@@ -79,6 +92,8 @@ const STOCK = {
   Arcade: { wall: ['arcade'], aisle: ['arcade'], extra: ['arcade', 'jukebox', 'display', 'stool'] },
   Mall: { wall: ['shelf', 'mannequin'], aisle: ['display', 'mannequin', 'shelf'], extra: ['plant', 'bench', 'mannequin'] },
 };
+
+const reading = o => o.era === 'japan' ? ['lowtable', 'cushion'] : ['readingtable', 'chair']; // where you sit with a book
 
 function dice(...seeds) { // mulberry32 over mixed seeds
   let s = 0x9e3779b9;
@@ -524,17 +539,61 @@ const LAYOUTS = {
     const [W, H] = area(o, o.b), p = plan(W, H), main = p.room('open office', 1, 6, W - 2, H - 7);
     p.room('waiting area', W - 7, 1, 6, 5);
     p.wayOut(o.int(5, W - 6), H - 1, 2);
-    const types = o.shuffle(['meeting room', 'private office']), x1 = W - 9, wide = (x1 + 1) / 2;
-    const tops = types.map((type, i) => { const x = 1 + Math.round(i * wide); return p.room(type, x, 1, Math.round((i + 1) * wide) - Math.round(i * wide) - 1, 4); });
-    p.wall(1, 5, x1, 5);
-    for (const r of tops) p.door(o.int(r.x + 1, r.x + r.w - 2), 5);
-    for (const r of tops) staff(p, o, r);
+    for (const r of across(p, o, W - 9, o.shuffle(['meeting room', 'private office']))) staff(p, o, r);
     const side = p.start.x < W / 2 ? 1 : -1, x = p.start.x + (side > 0 ? 3 : -4);
     p.put('reception', x, H - 4, 2);
     p.spot('keeper', x, H - 5);
     p.put('mat', p.start.x, p.start.y);
     for (const q of ['sofa', 'plant']) p.against(o, { type: '', x: W - 7, y: 1, w: 6, h: 4 }, q);
     staff(p, o, { type: 'open office', x: 1, y: 7, w: W - 2, h: 6 });
+    decorate(p, o, main);
+    return p;
+  },
+
+  // Stacks at the back, to look down and to hide behind; tables by the windows at the front. Floors above are mostly stacks.
+  library(o) {
+    const [W, H] = area(o, o.b), p = plan(W, H), up = o.level > 0, small = o.size === 'small', big = o.size === 'large', top = small ? 1 : 6;
+    const hall = p.room(up ? 'stacks' : 'reading room', 1, top, W - 2, H - 1 - top), cut = top + Math.round(hall.h * (up ? 0.7 : 0.5)); // cut: where the stacks end
+    if (!up) { // the desk stands beside the way in
+      p.wayOut(o.int(5, W - 6), H - 1, 2);
+      p.put('mat', p.start.x, p.start.y);
+      const units = big ? 2 : 1, x = p.start.x < W / 2 ? p.start.x + 3 : p.start.x - 2 - units * 2;
+      for (let c = x - 1; c <= x + units * 2; c++) { p.keep(c, H - 6); p.keep(c, H - 4); }
+      for (let n = 0; n < units; n++) p.put('reception', x + n * 2, H - 5);
+      p.spot('keeper', x + 1, H - 6);
+    }
+    if (o.levels > 1) p.room('stairwell', W - 7, 1, 6, 5);
+    const x1 = o.levels > 1 ? W - 9 : W - 2, types = up ? ['study room', 'archive', 'study room', 'rare books'] : ['private office', 'study room', 'rare books', 'archive'];
+    const side = small ? [] : across(p, o, x1, Array.from({ length: Math.round((x1 + 1) / 9) }, (_, i) => types[i % 4]));
+    climb(p, o, W);
+    for (let x = 1; x < W - 2; x += 2) p.put('bookcase', x, top, 0);
+    for (let y = top + 1; y + 1 < cut; y += 2) { p.put('bookcase', 1, y, 1); p.put('bookcase', W - 2, y, 3); }
+    const y0 = top + (small ? 2 : 3);
+    for (let x = 4; x < W - 3; x += 3) for (let y = y0; y + 1 < cut; y += 2) if ((y - y0) % 8 < 6) p.put('bookcase', x, y, 1); // a way across every third case
+    for (let y = cut + 2; y < H - 2; y += 4) {
+      for (let x = 3; x < W - 4; x += 6) p.dine(o, ...reading(o), x, y);
+      if (!small) for (let x = 12; x < W - 6; x += 12) p.put(o.era === 'japan' ? 'screen' : 'pillar', x, y); // cover between the tables
+    }
+    const front = { x: 1, y: cut + 1, w: W - 2, h: H - 2 - cut };
+    if (!['modern', 'nineties', 'fifties', 'future', 'japan'].includes(o.era)) p.against(o, front, 'hearth', 'EW');
+    for (let n = 0; n < (small ? 1 : big ? 4 : 2); n++) for (const q of ['catalogue', 'globe', 'armchair', 'bookcart', 'plant', 'sofa']) p.against(o, front, q, 'EWS');
+    for (const r of side) { staff(p, o, r); decorate(p, o, r); }
+    decorate(p, o, hall);
+    return p;
+  },
+
+  // A small one is a workroom with a study and a store behind it. Bigger ones are laid out like an office block.
+  lab(o) {
+    if (o.size !== 'small') return offices(o);
+    const [W, H] = area(o), p = plan(W, H), main = p.room('laboratory', 1, 6, W - 2, H - 7);
+    p.wayOut(o.int(4, W - 5), H - 1, 2);
+    p.put('mat', p.start.x, p.start.y);
+    const x = p.start.x < W / 2 ? p.start.x + 3 : p.start.x - 4;
+    for (let c = x - 1; c < x + 3; c++) p.keep(c, H - 4);
+    p.put('reception', x, H - 3);
+    p.spot('keeper', x, H - 4);
+    for (const r of across(p, o, W - 2, o.shuffle(['private office', 'specimen store']))) { staff(p, o, r); decorate(p, o, r); }
+    staff(p, o, main);
     decorate(p, o, main);
     return p;
   },
@@ -845,7 +904,17 @@ function pools(p, o, cells, count) {
   return wet;
 }
 
-// Furnishes one office room for what it is used for.
+// A strip of rooms along the top, from the left wall to x1, each with a door in the wall below it.
+function across(p, o, x1, types) {
+  const wide = (x1 + 1) / types.length;
+  return types.map((type, i) => {
+    const x = 1 + Math.round(i * wide), r = p.room(type, x, 1, Math.round((i + 1) * wide) - Math.round(i * wide) - 1, 4);
+    p.door(o.int(r.x + 1, r.x + r.w - 2), 5);
+    return r;
+  });
+}
+
+// Furnishes one office, library or laboratory room for what it is used for.
 function staff(p, o, r) {
   const electric = ['modern', 'nineties', 'fifties', 'future'].includes(o.era), { x, y, w, h, type } = r;
   if (type === 'meeting room') {
@@ -862,6 +931,27 @@ function staff(p, o, r) {
   } else if (type === 'archive') { // rows to look down, and to hide behind
     for (let a = x + 1; a < x + w - 1; a += 3) for (let b = y + 1; b < y + h - 2; b += 2) if ((b - y) % 8 < 6) p.put(o.pick(['bookcase', 'bookcase', 'shelf']), a, b, 1);
     for (const q of ['desk', 'cabinet', 'crate', 'crate']) p.against(o, r, q);
+  } else if (type === 'laboratory') { // islands of benches back to back, stools on the outside
+    const rows = Math.max(1, Math.floor(h / 5)), cols = Math.max(1, Math.floor((w - 2) / 6)), x0 = x + ((w - cols * 6 + 2) >> 1), y0 = y + ((h - rows * 5 + 1) >> 1) + 1; // set in the middle of the room
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols * 2; i++) for (const [side, turn, out] of [[0, 0, -1], [1, 2, 2]]) {
+      const a = x0 + (i >> 1) * 6 + (i & 1) * 2, b = y0 + j * 5, c = b + side, seat = b + out;
+      if (p.put('labbench', a, c, turn)) { const at = a + o.int(0, 1); if (p.put('stool', at, seat, turn)) p.spot('worker', at, seat); }
+    }
+    for (let n = 0; n < Math.max(1, Math.round(w * h / 110)); n++) for (const q of ['fumehood', 'shelf', 'sink', 'board', 'cabinet', electric ? 'machine' : 'barrel', 'fumehood', n % 2 ? 'plant' : 'skeleton']) p.against(o, r, q);
+  } else if (type === 'test chamber') { // one great machine in the middle, watched from the walls
+    const cx = x + (w >> 1) - 1, cy = y + (h >> 1) - 1;
+    p.put('apparatus', cx, cy);
+    if (w >= 11) for (const c of [cx - 4, cx + 4]) p.put('apparatus', c, cy);
+    if (w >= 7 && h >= 7) for (const a of [x + 1, x + w - 2]) for (const b of [y + 1, y + h - 2]) p.put(electric ? 'tank' : 'pillar', a, b);
+    for (const q of electric ? ['console', 'console', 'machine', 'machine', 'cabinet'] : ['workbench', 'barrel', 'shelf', 'crate', 'cabinet']) p.against(o, r, q);
+  } else if (type === 'specimen store') { // rows of jars, as in an archive
+    for (let a = x + 1; a < x + w - 1; a += 3) for (let b = y + 1; b < y + h - 2; b += 2) if ((b - y) % 8 < 6) p.put(electric && o.chance(0.2) ? 'cabinet' : 'shelf', a, b, 1);
+    for (const q of ['shelf', electric ? 'fridge' : 'chest', 'skeleton', 'crate', electric ? 'tank' : 'barrel']) p.against(o, r, q);
+  } else if (type === 'study room') {
+    p.dine(o, ...reading(o), x + ((w - 2) >> 1), y + 1);
+    for (const q of ['bookcase', 'board', 'globe', 'plant']) p.against(o, r, q);
+  } else if (type === 'rare books') {
+    for (const q of ['bookcase', 'bookcase', 'display', 'chest', 'globe', 'bookcase']) p.against(o, r, q);
   } else if (type === 'server room') {
     for (let a = x + 1; a < x + w - 1; a += 3) for (let b = y + 1; b < y + h - 1; b++) if ((b - y) % 6 < 4) p.put('machine', a, b, 1);
     for (const q of ['console', 'console', 'desk']) p.against(o, r, q);
@@ -878,17 +968,12 @@ function staff(p, o, r) {
   }
 }
 
-// A floor of an office block: offices along the top, then corridors two wide splitting the rest into rooms.
+// A floor of an office block or a laboratory: offices along the top, then corridors two wide splitting the rest into rooms.
 function offices(o) {
-  const [W, H] = area(o, o.b), p = plan(W, H), up = o.level > 0, x1 = W - 9, blocks = [], electric = ['modern', 'nineties', 'fifties', 'future'].includes(o.era);
+  const [W, H] = area(o, o.b), p = plan(W, H), up = o.level > 0, lab = o.kind === 'lab', x1 = W - 9, blocks = [], electric = ['modern', 'nineties', 'fifties', 'future'].includes(o.era);
   p.room('corridor', 1, 6, W - 2, 2);
   p.room(o.levels > 1 ? 'stairwell' : 'waiting area', W - 7, 1, 6, 5);
-  const count = Math.round((x1 + 1) / 8), wide = (x1 + 1) / count, tops = [];
-  for (let i = 0; i < count; i++) {
-    const x = 1 + Math.round(i * wide), w = Math.round((i + 1) * wide) - Math.round(i * wide) - 1;
-    tops.push(p.room(i === 0 ? 'meeting room' : i % 3 === 2 ? 'meeting room' : 'private office', x, 1, w, 4));
-    p.door(o.int(x + 1, x + w - 2), 5);
-  }
+  const tops = across(p, o, x1, Array.from({ length: Math.round((x1 + 1) / 8) }, (_, i) => i === 0 ? (lab ? 'specimen store' : 'meeting room') : i % 3 === 2 ? 'meeting room' : 'private office'));
   const split = (x, y, w, h, first) => { // the first cut runs down from the top corridor, so every later one joins up
     const cut = n => Math.round((n - 2) * (0.4 + 0.2 * o.rand())); // what is left after the corridor itself
     if (first || (w > 24 && w * 0.8 >= h)) { const c = x + cut(w); p.room('corridor', c, y, 2, h); split(x, y, c - x, h); split(c + 2, y, x + w - c - 2, h); }
@@ -904,8 +989,8 @@ function offices(o) {
   const lobby = up ? null : blocks.filter(b => !b.south && b.h >= 5).sort((a, b) => Math.abs(a.x + a.w / 2 - W / 2) - Math.abs(b.x + b.w / 2 - W / 2))[0];
   if (!up && !lobby) return null;
   const rest = blocks.filter(b => b !== lobby).sort((a, b) => b.w * b.h - a.w * a.h), desks = Math.ceil(rest.length / 2);
-  const others = Array.from({ length: Math.ceil(rest.length / 5) }, () => ['canteen', ...o.shuffle(['archive', electric ? 'server room' : 'store room', 'meeting room', 'break room'])]).flat();
-  rest.forEach((b, i) => { b.type = i < desks ? 'open office' : others[i - desks]; });
+  const others = Array.from({ length: Math.ceil(rest.length / 5) }, () => lab ? ['test chamber', ...o.shuffle(['specimen store', electric ? 'server room' : 'store room', 'test chamber', 'canteen'])] : ['canteen', ...o.shuffle(['archive', electric ? 'server room' : 'store room', 'meeting room', 'break room'])]).flat();
+  rest.forEach((b, i) => { b.type = i < desks ? (lab ? 'laboratory' : 'open office') : others[i - desks]; });
   if (lobby) lobby.type = 'lobby';
   for (const b of blocks) {
     const room = p.room(b.type, b.x, b.y, b.w, b.h), doors = o.shuffle([['N', true], ['W', b.west], ['E', b.east], ['S', b.south]].filter(d => d[1]).map(d => d[0]));
@@ -953,11 +1038,13 @@ function decorate(p, o, room) {
 // What every kind must have: [any of these pieces or spots, how many].
 const NEEDS = {
   'Gun Range': [[['counter'], 1], [['rack'], 1], [['lane'], 5], [['target'], 5], [['shooter'], 2], [['keeper'], 1]],
-  shop: [[['counter'], 1], [['shelf', 'rack', 'machine', 'arcade', 'cratestack', 'fridge'], 2], [['display'], 1], [['keeper'], 1]],
+  shop: [[['counter'], 1], [['shelf', 'rack', 'machine', 'arcade', 'cratestack', 'fridge', 'clotheswall'], 2], [['display', 'clothesrack', 'roundrack', 'foldtable'], 1], [['keeper'], 1]],
   restaurant: [[['bar'], 1], [['table', 'longtable', 'lowtable'], 5], [['stove'], 1], [['keeper'], 1]],
   home: [[['bed', 'bigbed'], 1]],
   hotel: [[['sofa', 'armchair', 'bed', 'bigbed'], 2]],
   office: [[['desk'], 4], [['meeting', 'longtable'], 1], [['boss'], 1]],
+  library: [[['bookcase'], 6], [['customer'], 2]],
+  lab: [[['labbench'], 4], [['fumehood'], 1], [['worker'], 3]],
   prison: [[['bunk'], 3], [['guard'], 1], [['desk'], 1], [['prisoner'], 3]],
   dungeon: [[['chest'], 1], [['loot'], 1]],
   sewer: [[['valve'], 1], [['boss'], 1]],
@@ -980,9 +1067,32 @@ function faults(p, o) {
   if (o.kind === 'home' && o.level === 0 && !p.props.some(z => ['table', 'lowtable'].includes(z.piece))) bad.push('no table');
   if (o.kind === 'hotel' && o.level === 0 && !p.props.some(z => z.piece === 'reception')) bad.push('no desk');
   if (o.kind === 'hotel' && o.level > 0 && p.guest < 4) bad.push('too few rooms');
-  if (o.kind === 'office' && o.level === 0 && !p.props.some(z => z.piece === 'reception')) bad.push('no reception');
+  if (['office', 'library', 'lab'].includes(o.kind) && o.level === 0 && !p.props.some(z => z.piece === 'reception')) bad.push('no reception');
   if (o.kind === 'dungeon' && o.level === o.levels - 1 && !p.spots.some(z => z.type === 'boss')) bad.push('no boss');
   return bad;
+}
+
+// Other makes of the same furniture, each as big and as tall as what it replaces. Swapped in once a floor is settled, so a
+// seed keeps its rooms, its walls and where everyone stands. One make to a room; a shop mixes them.
+const COSY = { sofa: ['sofa', 'couch'], armchair: ['armchair', 'recliner', 'wingchair'], bigbed: ['bigbed', 'canopybed', 'platformbed', 'brassbed'], bed: ['bed', 'ironbed'], chest: ['nightstand'] };
+const MAKES = {
+  home: COSY, hotel: COSY, office: { sofa: COSY.sofa }, library: { armchair: COSY.armchair, sofa: COSY.sofa },
+  'guest room': { ...COSY, desk: ['desk', 'dresser'] }, study: { ...COSY, desk: ['execdesk'] }, 'private office': { desk: ['execdesk'], armchair: COSY.armchair },
+  'open office': { desk: ['desk', 'cubicle', 'cubicle', 'standdesk'] }, 'server room': { machine: ['serverrack'] },
+  'test chamber': { machine: ['machine', 'teslacoil', 'roboarm'], console: ['console', 'cryopod', 'generator'] }, 'specimen store': { crate: ['hazdrum'] },
+  Mall: { shelf: ['clotheswall', 'clotheswall', 'shelf'], display: ['foldtable', 'roundrack', 'display'] },
+};
+const LATE = ['fifties', 'nineties', 'modern', 'future'], MADE = { // when each was made; the rest suit any time but feudal Japan, which has furniture of its own
+  recliner: LATE, platformbed: LATE, canopybed: ['castle', 'medieval', 'victorian'], ironbed: ['west', 'victorian', 'fifties'], brassbed: ['west', 'victorian', 'fifties'], nightstand: ['west', 'victorian', ...LATE], dresser: ['west', 'victorian', ...LATE],
+  cubicle: ['nineties', 'modern'], standdesk: ['modern', 'future'], serverrack: LATE, hazdrum: LATE, teslacoil: LATE, roboarm: ['nineties', 'modern', 'future'], cryopod: ['nineties', 'future'], generator: LATE,
+};
+function refit(p, o, d) {
+  const chosen = {};
+  for (const q of p.props) {
+    const n = p.rooms.findIndex(r => q.x >= r.x && q.x < r.x + r.w && q.y >= r.y && q.y < r.y + r.h), makes = byName(MAKES, o) || MAKES[p.rooms[n]?.type] || MAKES[o.kind];
+    const list = makes?.[q.piece]?.filter(v => v === q.piece || (MADE[v] ? MADE[v].includes(o.era) : o.era !== 'japan'));
+    if (list?.length) q.piece = o.kind === 'shop' ? d.pick(list) : chosen[`${n} ${q.piece}`] ||= d.pick(list);
+  }
 }
 
 const UNDERGROUND = ['prison', 'dungeon', 'sewer', 'cave'];
@@ -992,8 +1102,10 @@ const whole = seed => Number.isSafeInteger(Math.trunc(+seed)) && seed !== '' ? M
 
 // kind, era, size and name (Blacksmith, Diner...) are optional: the seed picks what is left out.
 const STANDING = ['enemy', 'guard', 'keeper', 'shooter'];
-function interior({ kind, era, size, seed = 1, level = 0, name } = {}) {
+function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
   seed = whole(seed);
+  if (/^comic/.test(era)) [era, art] = [era.slice(5) || 'modern', 'comic']; // the town's own names for its inked eras: comic, comicmedieval, comicfuture
+  art = known(art, ARTS); // how it is drawn. Never changes the layout, and is left out of the map unless asked for
   const top = dice(seed, 'place'); // anything not asked for is picked from the seed
   const sold = Object.keys(NAMES).filter(k => Object.values(NAMES[k]).flat().includes(name)); // a name alone is enough to say what kind of place it is
   kind = known(kind, KINDS) || top.pick(sold.length ? sold : KINDS);
@@ -1001,6 +1113,9 @@ function interior({ kind, era, size, seed = 1, level = 0, name } = {}) {
   era = known(era, ERA_LIST) || top.pick(eras.length ? eras : ERA_LIST);
   size = known(size, SIZE_LIST) || (kind === 'prison' && era === 'west' ? 'small' : top.pick(SIZE_LIST)); // a frontier jail is a small one
   const b = dice(seed, kind, era, size), names = NAMES[kind]?.[era];
+  if (!name && kind === 'shop') { // the last in each list is the clothing store. It came later and has dice of its own, so other shops stay what they were
+    name = b.pick(names.slice(0, -1)); if (dice(seed, era, size, 'clothes').int(1, names.length) === 1) name = names.at(-1);
+  }
   name ||= names ? b.pick(names) : kind[0].toUpperCase() + kind.slice(1);
   const [, , , , low = 1, high = 1] = SIZES[kind][size], levels = b.int(low, high);
   level = Math.max(0, Math.min(levels - 1, Math.trunc(+level) || 0));
@@ -1011,6 +1126,7 @@ function interior({ kind, era, size, seed = 1, level = 0, name } = {}) {
     if (!p || !p.start || faults(p, o).length) continue;
     light(p, o, UNDERGROUND.includes(kind));
     if (kind === 'prison') light(p, o, false);
+    refit(p, o, dice(seed, level, 'makes'));
     const W = p.W, near = (from, n) => { // the first n squares walking out from a point
       const seen = new Set([from.y * W + from.x]), line = [[from.x, from.y]], stands = () => line.filter(([x, y]) => p.at(x, y) !== t.DOOR);
       for (let i = 0; i < line.length && stands().length < n; i++) for (const [a, c] of DIRS) { const x = line[i][0] + a, y = line[i][1] + c; if (walkable.has(p.at(x, y)) && !p.exits.some(e => e.x === x && e.y === y) && !seen.has(y * W + x)) { seen.add(y * W + x); line.push([x, y]); } }
@@ -1026,11 +1142,11 @@ function interior({ kind, era, size, seed = 1, level = 0, name } = {}) {
       s.x = to.x; s.y = to.y;
     }
     return { seed, era, kind, size, name, level, levels, attempt, underground: UNDERGROUND.includes(kind), width: W, height: p.H, tiles: p.tiles, buildings: [], rooms: p.rooms, props: p.props, exits: p.exits, spots: p.spots, start: p.start,
-      spawns: { A: near(p.start, 4), B: near(far, 4) } };
+      spawns: { A: near(p.start, 4), B: near(far, 4) }, ...(art === 'comic' && { art }) };
   }
   throw new Error(`no layout for ${kind}/${era}/${seed}/${level}`);
 }
 
-const api = { interior, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, DIRS };
+const api = { interior, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, ARTS, DIRS };
 if (node) module.exports = api; else window.indoors = api;
 })();
