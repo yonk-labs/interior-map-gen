@@ -216,12 +216,12 @@ Choose a number under **Players** to see them in any view.
 
 | | Textures | Models | Goods | Most triangles drawn at once |
 |---|---|---|---|---|
-| High | Colour, bumps and shine | Full, simpler further away | All | about 550,000 |
-| Medium | Colour only | Simple | All | about 335,000 |
-| Low | Colour only | Simple, boxes from 12 squares | Fewer | about 190,000 |
+| High | Colour, bumps and shine | Full, simpler further away | All | about 520,000 |
+| Medium | Colour only | Simple | All | about 400,000 |
+| Low | Colour only | Simple, boxes from 12 squares | Fewer | about 250,000 |
 
 - **Auto** means Low on touch screens and High everywhere else.
-- **Speed:** ten large places were timed on High, four of them in the drawn styles. They ran at 46 to 60 frames a second on the desktop used for testing. A real phone has not been measured.
+- **Speed:** eleven large places were timed on High, four of them in the drawn styles. They ran at 46 to 60 frames a second on the desktop used for testing. A real phone has not been measured.
 - The triangle counts are the worst view found in the large places that were measured, in the realistic style.
 
 ## Links

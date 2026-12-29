@@ -5,7 +5,7 @@ NAMES = {  # short name: text in the download's file name
     'counter50': '1950s_sales_counter', 'counter90': '1990s_sales_counter', 'countermodern': 'modern_sales_counter',
     'counterfeudal': 'feudal_sales_counter', 'countervictorian': 'victorian_sales_counter',
     'bardiner': '1950s_diner_bar', 'bartavern': 'medieval_tavern_bar', 'barsaloon': 'western_saloon_bar', 'barcocktail': 'modern_cocktail_bar',
-    'shelf50': '1950s_store_shelves', 'shelfmodern': 'modern_store_shelves', 'shelfgrocery': 'grocery_store_shelves', 'shelfmarket': 'supermarket_shelves',
+    'shelf50': '1950s_store_shelves', 'shelfmodern': 'modern_store_shelves', 'shelfmarket': 'supermarket_shelves',
     'chairdiner': 'diner_chair', 'tablediner': 'diner_table', 'tablewood': 'old_wooden_table', 'benchmodern': 'modern_bench',
 }
 LOW = '--low' in sys.argv  # simpler models for phones, in public/models/low
@@ -37,7 +37,7 @@ for name, key in NAMES.items():
         m.to_mesh(o.data)
         m.free()
     tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
-    most = LOW and {'shelfgrocery': 1500, 'barcocktail': 900, 'bartavern': 800, 'chairdiner': 700}.get(name) or MOST  # these lose parts with fewer
+    most = ({'barcocktail': 900, 'bartavern': 800, 'chairdiner': 700} if LOW else {'shelfmarket': 900}).get(name, MOST)  # the first three lose parts with fewer; the shelf is hidden by its goods, and a grocery has 50
     if tris > most:
         mod = o.modifiers.new('decimate', 'DECIMATE')
         mod.ratio = most / tris

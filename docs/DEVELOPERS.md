@@ -172,7 +172,7 @@ Every choice uses seeded dice, so adding or reordering one changes what old seed
 **Drawing it in 3D**
 
 - Walls and furniture are merged into one mesh per material per 24-square block, so what is behind you is skipped.
-- Goods on shelves are instanced, in 12-square blocks. Blocks further away switch to simpler shapes.
+- Goods on shelves are instanced, in 6-square blocks (12 on low quality). Blocks further away switch to simpler shapes.
 - Lamp light is worked out once per level and stored in the geometry. Walls block it, and any number of lamps costs the same.
 
 **The drawn styles**

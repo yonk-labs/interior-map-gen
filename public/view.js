@@ -393,9 +393,9 @@ function goodsMaterial(THREE) {
   return made;
 }
 // Everything on shelves and walls: one instanced mesh for each thing in each block of squares, so what is behind you
-// is skipped. Blocks further off switch to simpler shapes.
+// is skipped. Blocks further off switch to simpler shapes. Phones get bigger blocks: fewer things to draw matters more there.
 function lay(THREE, list = [], light, quality) {
-  const groups = new Map(), pose = new THREE.Object3D(), c = new THREE.Color(), block = 12, steps = { high: [['high', 0], ['low', 13], ['far', 26]], medium: [['low', 0], ['far', 20]], low: [['low', 0], ['far', 12]] }[quality], material = goodsMaterial(THREE);
+  const groups = new Map(), pose = new THREE.Object3D(), c = new THREE.Color(), block = quality === 'low' ? 12 : 6, steps = { high: [['high', 0], ['low', 10], ['far', 20]], medium: [['low', 0], ['far', 20]], low: [['low', 0], ['far', 12]] }[quality], material = goodsMaterial(THREE);
   for (const g of list) { const id = `${g.name} ${Math.floor(g.at[0] / block)} ${Math.floor(g.at[2] / block)}`; groups.has(id) ? groups.get(id).push(g) : groups.set(id, [g]); }
   return [...groups.values()].map(same => {
     const n = same.length, data = new Float32Array(n * 9), tints = new Float32Array(n * 3), middle = [same[0].at[0], same[0].at[2]].map(v => (Math.floor(v / block) + 0.5) * block);
@@ -426,7 +426,7 @@ async function show(el, map, own) {
   if (drawn) { comic ||= (await import('./comic.js')).default(world); await comic.load(art); }
   const { THREE, scene } = world, L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), quality = ['low', 'medium'].includes(L.quality) ? L.quality : 'high', wanted = new Map(), modelled = new Map();
   const against = p => { const a = p.turn * Math.PI / 2; return map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL; }; // its back to a wall
-  if (!drawn) for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, noise(p.x, p.y, map.seed), !against(p), map.kind); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
+  if (!drawn) for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, map.kind); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
   L.quality = quality;
   await world.quality(quality); // the town's own switch: model folder, sharpness, shared textures
   for (const name of wanted.keys()) PROPS[name] ||= [1, 0.7];

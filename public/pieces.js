@@ -7,24 +7,19 @@
 const MODELS = {
   counter: { fifties: ['counter50', 1.95], nineties: ['counter90', 1.95], modern: ['countermodern', 1.95, 1.2], japan: ['counterfeudal', 1.95, 0.88], victorian: ['countervictorian', 1.95] },
   bar: { fifties: ['bardiner', 1.95, 0.92], medieval: ['bartavern', 1.95], castle: ['bartavern', 1.95], west: ['barsaloon', 1.97], victorian: ['barsaloon', 1.97], modern: ['barcocktail', 1.98, 1.35, 1.5] },
-  shelf: { fifties: ['shelf50', 1.6], modern: ['shelfmodern', 1.35], nineties: ['shelfgrocery', 1.9, 1, 0.8] },
+  shelf: { fifties: ['shelf50', 1.6], modern: ['shelfmodern', 1.35], nineties: ['shelfmarket', 1.9, 1.05, 0.8] },
   chair: { fifties: ['chairdiner', 0.42] },
   table: { fifties: ['tablediner', 0.8, 0.85] },
   longtable: { medieval: ['tablewood', 1.9, 0.85], castle: ['tablewood', 1.9, 0.85], west: ['tablewood', 1.9, 0.85] },
   bench: { modern: ['benchmodern', 1.85], nineties: ['benchmodern', 1.85] },
 };
 const ARMS = ['Weapons Shop', 'Gun Range'], MID = ['fifties', 'seventies'];
-function model(piece, era, name, r, free, kind) {
-  if (piece === 'shelf' && ['library', 'lab'].includes(kind)) return null; // the made ones come with groceries
-  const m = usual(piece, era, name, r);
-  return free && m?.[0] === 'shelfgrocery' ? ['shelfmarket', 1.9, 1.05, 0.8] : m; // its back is blank, so out on the floor the double-sided one is used
-}
-function usual(piece, era, name, r) {
+function model(piece, era, name, kind) {
+  if (piece === 'shelf' && ['library', 'lab'].includes(kind)) return null; // the made ones are for shops
   if (piece === 'counter' && ARMS.includes(name)) return null; // a glass case instead
   if (piece === 'shelf') {
-    if (era === 'modern' && ['Grocery', 'Market', 'Gas Station', 'Diner'].includes(name)) return ['shelfgrocery', 1.9, 1, 0.8];
+    if (era === 'modern' && ['Grocery', 'Market', 'Gas Station', 'Diner'].includes(name)) return ['shelfmarket', 1.9, 1.05, 0.8];
     if (era === 'nineties' && ['Video Rental', 'Office', 'Prison'].includes(name)) return null;
-    if (era === 'nineties' && r < 0.2) return ['shelfmarket', 1.9, 1.05, 0.8];
     if (era === 'modern' && ['Garage', 'Bunker', 'Sewer', ...ARMS, 'Hardware Store'].includes(name)) return null;
     if (era === 'fifties' && name === 'Fallout Shelter') return null;
   }
@@ -77,7 +72,7 @@ function row(q, list, y, w, z, high = 0.31, deep = 0.44, turn = 0) {
 // Goods for a Meshy shelf that comes with bare boards.
 const STOCK = {
   shelf50: q => { for (const y of [0.17, 0.53, 0.83, 1.13, 1.45]) row(q, wares(q), y, 1.46, 0.05, 0.28, 0.36); },
-  shelfmarket: q => { for (const [z, ys] of [[0.31, [0.23, 0.53, 0.83, 1.15, 1.46]], [-0.3, [0.23, 0.55, 0.88, 1.22, 1.56]]]) for (const y of ys) row(q, wares(q), y, 1.76, z, 0.27, 0.24, z < 0 ? Math.PI : 0); },
+  shelfmarket: q => { for (const [z, ys] of [[0.31, [0.23, 0.53, 0.83, 1.15, 1.46]], [-0.3, [0.23, 0.55, 0.88, 1.22, 1.56]]]) if (z > 0 || !q.walled) for (const y of ys) row(q, wares(q), y, 1.76, z, 0.27, 0.24, z < 0 ? Math.PI : 0); },
 };
 // Things hung or stood side by side, evenly spread over the width w. Each is [name, options].
 function spread(q, list, y, w, z) {
