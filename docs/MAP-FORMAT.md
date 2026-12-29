@@ -39,7 +39,7 @@ What `indoors.interior()` returns and **Export JSON** saves: one floor of one pl
 | `players` | Starting squares, player 1 first: 4, 8 or 16 by size. See [Player starts](#player-starts) |
 | `buildings` | Always empty; kept so town code can read the map |
 | `attempt` | How many layouts were thrown away before this one |
-| `art` | `"comic"`, `"cel"` or `"toon"`, and only if it was asked for. It changes nothing else in the level |
+| `art` | `"comic"`, `"cel"` or `"toon"`. Main Street defaults to `"comic"`. Realistic omits this field |
 | `surface`, `light` | Only in exports: the page's choices, empty for the era's own |
 | `tileNames` | Only in exports: the name of each tile number |
 
@@ -107,7 +107,7 @@ To take the stairs from floor 0 to floor 1, make floor 1 and look there for the 
 
 ## Furniture
 
-Each entry in `props` has a `piece` name. `indoors.PIECES` lists all 118 with their size and class:
+Each entry in `props` has a `piece` name. `indoors.PIECES` lists all 122 with their size and class:
 
 | Class | Meaning |
 |---|---|

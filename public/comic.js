@@ -61,7 +61,11 @@ const FRAGMENT = `
   void main() {
     vec3 n = normalize( vFace ) * ( gl_FrontFacing ? 1.0 : -1.0 ), c = vPaint * paint;
     #ifdef TILED
-      c *= texture( tile, vTile ).rgb;
+      #ifdef SIGN
+        c = pow( texture( tile, vTile ).rgb, vec3( 1.0 / 2.2 ) );
+      #else
+        c *= texture( tile, vTile ).rgb;
+      #endif
     #endif
     #ifndef UNLIT
       vec3 lamp = vLamp * max( dot( n, normalize( vFrom + vec3( 0.0, 1e-4, 0.0 ) ) ), 0.0 ), light = vSoft + lamp, hue = light / max( max( light.r, light.g ), max( light.b, 1e-3 ) );
@@ -125,7 +129,10 @@ const PAGE = `
     line = clamp( line / float( taps ) * 3.0, 0.0, 1.0 ) * mix( 0.55, 1.0, smoothstep( 5.0, 30.0, dense / ratio ) );
     float mist = fog.z > 0.0 && d < 1.0 ? floor( smoothstep( fog.x, fog.y, away ) * 5.0 + 0.5 ) / 5.0 : 0.0;
     float a = max( c.a, line );
-    #if defined( CEL )
+    #if defined( MAINSTREET )
+      float grain = fract( sin( dot( floor( gl_FragCoord.xy / ratio ), vec2( 12.99, 78.23 ) ) ) * 43758.5 ) - 0.5;
+      vec3 drawn = mix( c.rgb * vec3( 1.05, 0.98, 0.86 ), ink, line ) + grain * 0.06;
+    #elif defined( CEL )
       vec3 drawn = mix( c.rgb * vec3( 1.02, 0.99, 0.94 ), ink, line ) + ( fract( sin( dot( floor( gl_FragCoord.xy / ratio ), vec2( 12.99, 78.23 ) ) ) * 43758.5 ) - 0.5 ) * 0.035;
     #elif defined( TOON )
       bent *= creased / float( taps ) * 2.2;
@@ -149,7 +156,7 @@ const SMOOTH = `
     float l = dot( wide.rgb, vec3( 0.3, 0.59, 0.11 ) ); outColour = l < lo || l > hi ? near : wide;
   }`;
 
-const INK = { comic: '#071422', cel: '#1c0f16', toon: '#000000' };
+const INK = { mainstreet: '#2e1d19', comic: '#071422', cel: '#1c0f16', toon: '#000000' };
 
 export default function comic(world) {
   const { THREE, renderer, scene } = world, books = {}; // each style's own list of tiles and colours
@@ -167,13 +174,13 @@ export default function comic(world) {
     return drawn.get(name);
   };
   // A surface by the name the rest of the code uses. The style's list says which drawing and colour stand in for it.
-  function material(name) {
+  function material(name, sign) {
     const id = `${style} ${name}`, { tiles, surfaces } = books[style];
     if (made.has(id)) return made.get(id);
     const [tile, colour] = surfaces[name] || [null, PLAIN[name] || '#ffffff'], paint = rgb(colour || '#ffffff');
     if (tile && colour) paint.divide(rgb(tiles[tile][1])); // the drawing's own colour is taken out first
-    const m = new THREE.ShaderMaterial({ name, glslVersion: THREE.GLSL3, vertexColors: true, side: THREE.DoubleSide, vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { ...shared, tile: { value: tile && picture(`${style}/${tile}`) }, paint: { value: paint } } });
-    for (const [key, on] of [['TILED', tile], ['UNLIT', UNLIT.includes(name)], ['GRADED', !EVEN.includes(name)], ['GOODS', name === 'goods'], [style.toUpperCase(), true]]) if (on) m.defines[key] = '';
+    const m = new THREE.ShaderMaterial({ name, glslVersion: THREE.GLSL3, vertexColors: true, side: THREE.DoubleSide, vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { ...shared, tile: { value: sign || tile && picture(`${style}/${tile}`) }, paint: { value: paint } } });
+    for (const [key, on] of [['SIGN', sign], ['TILED', tile || sign], ['UNLIT', sign || UNLIT.includes(name)], ['GRADED', !sign && !EVEN.includes(name)], ['GOODS', name === 'goods'], [style.toUpperCase(), true]]) if (on) m.defines[key] = '';
     made.set(id, m);
     return m;
   }
@@ -239,6 +246,7 @@ export default function comic(world) {
     material, ready, load, use(name) { style = name; }, // load it first
     scale: name => { const { tiles, surfaces } = books[style]; return surfaces[name]?.[2] || tiles[surfaces[name]?.[0]]?.[0]; }, // squares per repeat
     enter(group, map, quality, style) {
+      if (style === 'comic' && map.era === 'mainstreet') style = 'mainstreet';
       level = { style, group, width: map.width, height: map.height, quality }; around = null;
       const wide = { high: 4096, medium: 2048, low: 0 }[quality], samples = quality === 'low' ? 0 : 4;
       shared.shadowSize.value = wide; if (wide && cast.width !== wide) cast.setSize(wide, wide);

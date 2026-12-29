@@ -11,7 +11,7 @@ Random interiors for RPGs and tactical games, made in the browser from a seed. P
 | | |
 |---|---|
 | **11 places** | Shop, restaurant, home, hotel, office, library, science lab, prison, dungeon, sewer, cave |
-| **10 eras** | Medieval, castle, feudal Japan, American West, Victorian, 1950s, 1970s, 1990s, modern, future |
+| **11 eras** | Medieval, castle, feudal Japan, American West, Victorian, 1950s, Main Street (1950s), 1970s, 1990s, modern, future |
 | **3 sizes** | From a corner shop to a three-level dungeon up to 148 squares across |
 | **4 art styles** | Realistic, comic, 1980s cartoon, modern toon |
 | **11 surfaces, 16 lights** | Turn any place to lava, ice or marble, and light it by torch, neon or moonlight |
@@ -26,6 +26,12 @@ The same choices and seed always give the same interior.
 ![The same rooms in the four art styles](docs/images/styles.jpg)
 
 ![Furniture](docs/images/furniture.jpg)
+
+## Main Street
+
+Choose **Main Street (1950s)** and leave **Art** on **Era's own** for warm ink, enamel signs and big-headed shopkeepers. Try **Restaurant → Rita's Diner** or **Shop → Bijou Theater**. The [guide](docs/GUIDE.md#main-street) has more examples.
+
+![The counter at Rita's Diner in Walk mode](docs/images/mainstreet-diner.jpg)
 
 ## Use it in a game
 

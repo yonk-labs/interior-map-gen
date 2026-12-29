@@ -166,7 +166,119 @@ function sleeve(q, x, y, z, s, plain) {
   const c = tone(q, ['#c4602c', '#7c8434', '#d8a030', '#8c2c2c', '#2c5470', '#e8dcc0', '#3a2c28', '#6c3c5c']); q.box('paint', c, x, y, z, 0.33, 0.33, 0.02); if (plain) return;
   const d = tone(q, ['#f4ead0', '#e0a030', '#c84c2c', '#28242a']), k = q.r(); if (k < 0.5) q.shape('paint', d, q.geo.disc, x, y + 0.17, z + s * 0.012, 0.22, 0.22, 0.006); else for (let i = 0; i < 3; i++) q.box('paint', i % 2 ? c : d, x, y + 0.05 + i * 0.08, z + s * 0.012, 0.33, 0.05, 0.006);
 }
+// Maple Falls. A single counter section, with enamel and chrome in a diner, stained wood at the hardware store.
+function service(q, diner) {
+  const { L } = q, tools = q.name === 'Hardware Store', edge = L.cinema ? '#ffbf4f' : tools ? '#774126' : '#c5d6d2';
+  q.box(...(tools ? L.wood : ['paint', L.accent]), 0, 0, 0, 2, 0.84, 0.72);
+  for (const y of [0.06, 0.73]) q.box('paint', edge, 0, y, 0.37, 2, 0.045, 0.045);
+  if (!diner) for (const x of [-0.94, 0.94]) q.box('paint', edge, x, 0.1, 0.37, 0.04, 0.64, 0.04);
+  q.box('paint', edge, 0, 0.82, 0, 2, 0.08, 0.88);
+  q.box('paint', tools ? '#de9849' : '#fff2d1', 0, 0.90, 0, 2, 0.025, 0.89);
+  if (diner) {
+    // A malt with whipped cream, a cherry and a straw.
+    q.tube('paint', '#f39987', [-0.04, 0.93, 0], [-0.04, 1.17, 0], 0.055, 0.092);
+    q.shape('paint', '#ffefd4', q.geo.dome, -0.04, 1.17, 0, 0.19, 0.19, 0.19);
+    q.shape('paint', '#cd2722', q.geo.ball, -0.03, 1.26, 0, 0.065, 0.065, 0.065);
+    q.tube('paint', '#d4372b', [-0.09, 1.2, 0], [-0.15, 1.37, 0], 0.014, 0.014);
+    for (const [x, c] of [[0.58, '#c02a21'], [0.71, '#ffb82e']]) {
+      q.shape('paint', c, q.geo.barrel, x, 1.02, -0.04, 0.105, 0.19, 0.105);
+      q.shape('paint', c, q.geo.cone, x, 1.17, -0.04, 0.1, 0.12, 0.1);
+    }
+  } else if (L.cinema) {
+    for (const x of [-0.17, 0.11]) {
+      q.tube('paint', '#f9eac1', [x, 0.93, 0], [x, 1.16, 0], 0.075, 0.11);
+      for (let n = 0; n < 8; n++) {
+        const a = Math.cos(n * Math.PI / 4), b = Math.sin(n * Math.PI / 4);
+        q.tube('paint', '#c52b22', [x + a * 0.07, 0.93, b * 0.07], [x + a * 0.105, 1.16, b * 0.105], 0.019, 0.028);
+        q.shape('paint', n % 2 ? '#ffc442' : '#fff2b6', q.geo.ball, x + a * 0.06, 1.17, b * 0.06, 0.085, 0.09, 0.085);
+      }
+      q.shape('paint', '#ffe298', q.geo.ball, x, 1.21, 0, 0.13, 0.1, 0.13);
+    }
+  } else if (q.first) {
+    q.box('paint', '#214f47', -0.54, 0.93, 0, 0.47, 0.1, 0.4);
+    q.shape('paint', '#448e79', q.geo.soft, -0.54, 1.12, 0.055, 0.43, 0.26, 0.29);
+    q.box(...L.dark, -0.54, 1.17, 0.2, 0.28, 0.095, 0.035);
+    for (let i = 0; i < 4; i++) q.box('paint', '#fff4bf', -0.63 + i * 0.06, 1.19, 0.222, 0.036, 0.055, 0.01);
+  } else if (tools) {
+    for (const [x, tint] of [[0.45, '#be3928'], [0.69, '#248788']]) q.good('paint', x, 0.93, 0, { tint });
+    q.good('hammer', 0, 0.96, 0, flat);
+  } else row(q, wares(q), 0.93, 0.86, 0);
+}
+
+// Preview only. Games put their own cast at these same keeper spots.
+function keeper(q) {
+  const diner = q.level.kind === 'restaurant', face = '#ffba86', ink = '#321d1c', ivory = '#fff3d9';
+  const hair = diner ? '#bb5922' : '#44271c', coat = diner ? '#dc4938' : q.L.accent;
+  const oval = (c, x, y, z, w, h, d) => q.shape('paint', c, q.geo.oval, x, y, z, w, h, d);
+  for (const s of [-1, 1]) {
+    q.tube('paint', '#25384a', [s * 0.1, 0.09, 0], [s * 0.09, 0.55, 0], 0.075, 0.09);
+    oval(ink, s * 0.1, 0.07, 0.045, 0.18, 0.14, 0.27);
+    q.tube('paint', coat, [s * 0.16, 0.91, 0], [s * 0.26, 0.71, 0.09], 0.09, 0.07);
+    q.tube('paint', face, [s * 0.26, 0.71, 0.09], [s * 0.24, 0.89, 0.34], 0.065, 0.05);
+    oval(face, s * 0.24, 0.9, 0.37, 0.15, 0.13, 0.15);
+    oval(face, s * 0.32, 1.29, 0, 0.13, 0.17, 0.1);
+  }
+  q.tube('paint', coat, [0, 0.45, 0], [0, 0.98, 0], 0.21, 0.18);
+  q.box('paint', ivory, 0, 0.47, 0.17, 0.23, 0.44, 0.055);
+  for (const s of [-1, 1]) oval('#ad2620', 0.05 * s, 0.96, 0.19, 0.12, 0.09, 0.07);
+  oval(hair, 0, 1.42, -0.08, 0.72, 0.73, 0.6);
+  oval(face, 0, 1.34, 0.035, 0.68, 0.67, 0.61);
+  for (const s of [-1, 1]) {
+    oval(ivory, s * 0.127, 1.35, 0.307, 0.156, 0.196, 0.07);
+    oval(ink, s * 0.116, 1.34, 0.337, 0.091, 0.145, 0.045);
+    oval(ivory, s * 0.116 - 0.014, 1.38, 0.358, 0.03, 0.032, 0.014);
+    oval(hair, s * 0.136, 1.485, 0.28, 0.139, 0.032, 0.034);
+    oval('#f58265', s * 0.194, 1.232, 0.262, 0.083, 0.041, 0.008);
+    q.tube('paint', ink, [0, 1.142, 0.287], [s * 0.097, 1.18, 0.289], 0.015, 0.009);
+  }
+  oval('#f9a26c', 0, 1.257, 0.346, 0.097, 0.08, 0.077);
+  if (diner) {
+    for (const [x, y] of [[-0.29, 1.53], [-0.18, 1.62], [0, 1.69], [0.18, 1.655], [0.29, 1.53]]) oval(hair, x, y, 0.14, 0.24, 0.24, 0.29);
+    oval(hair, -0.23, 1.71, -0.16, 0.39, 0.37, 0.37);
+    q.shape('paint', ivory, q.geo.soft, 0, 1.79, 0.01, 0.52, 0.14, 0.36);
+    q.box('paint', coat, 0, 1.785, 0.19, 0.43, 0.028, 0.012);
+  } else {
+    oval(coat, 0, 1.64, 0, 0.78, 0.32, 0.75);
+    oval(coat, 0, 1.555, 0.27, 0.63, 0.066, 0.42);
+    oval('#ffd075', 0, 1.67, 0.365, 0.115, 0.115, 0.035);
+  }
+}
+
 const DRAW = {
+  dishes(q) {
+    q.box('paint', '#306363', 0, 0.87, -0.469, 1, 1.34, 0.05);
+    for (let i = 0; i < 4; i++) {
+      const y = 0.9 + i * 0.32;
+      q.box('paint', '#fbda93', 0, y, -0.35, 1, 0.045, 0.28);
+      if (i === 1) for (const x of [-0.32, 0, 0.32]) {
+        for (let n = 0; n < 4; n++) q.shape('paint', '#fff4d8', q.geo.barrel, x, y + 0.07 + n * 0.043, -0.32, 0.265, 0.035, 0.265);
+      } else row(q, i === 2 ? [['mug', ['#ffeac6', '#e86845']]] : TINNED, y + 0.045, 0.93, -0.32, 0.26, 0.24);
+    }
+    q.box('paint', '#ac3323', 0, 2.18, -0.34, 1, 0.08, 0.32);
+  },
+  velvetrope(q) {
+    for (const x of [-0.86, 0.86]) {
+      q.shape('paint', '#f6b339', q.geo.barrel, x, 0.04, 0, 0.32, 0.08, 0.32);
+      q.shape('paint', '#e6a231', q.geo.barrel, x, 0.44, 0, 0.068, 0.8, 0.068);
+      q.shape('paint', '#ffbc45', q.geo.ball, x, 0.88, 0, 0.18, 0.18, 0.18);
+    }
+    const at = n => [n * 0.215, 0.5 + n * n * 0.016, 0];
+    for (let n = -4; n < 4; n++) q.tube('paint', '#a5182a', at(n), at(n + 1), 0.05, 0.05);
+  },
+  moviescreen(q) {
+    q.box(...INK, 0, 0.29, -0.29, 4.42, 2.22, 0.23);
+    q.panel('screen', true, 0, 0.36, -0.16, 4.2, 2.1);
+    for (const side of [-1, 1]) for (let i = 0; i < 4; i++)
+      q.shape('paint', i % 2 ? '#871a2c' : '#c73236', q.geo.barrel, side * (2.13 + 0.1 * i), 1.3, -0.1, 0.16, 2.6, 0.32);
+    q.box('paint', '#eba538', 0, 0.18, -0.18, 5, 0.1, 0.49);
+    q.box(...INK, 0, 0, -0.17, 5, 0.18, 0.48);
+  },
+  cinemaseat(q) {
+    q.box(...INK, 0, 0, 0, 0.57, 0.36, 0.46);
+    q.shape('paint', '#bf2631', q.geo.soft, 0, 0.42, 0.04, 0.75, 0.21, 0.62);
+    q.shape('paint', '#9c1422', q.geo.soft, 0, 0.69, -0.31, 0.84, 0.87, 0.18);
+    for (const x of [-0.4, 0.4]) q.box(...q.L.dark, x, 0.4, 0, 0.09, 0.2, 0.65);
+  },
   // Tables and seats
   table(q) {
     const { L } = q;
@@ -184,7 +296,15 @@ const DRAW = {
     for (const x of [-0.19, 0.19]) q.box(...(padded ? L.dark : L.wood), x, 0.38, -0.2, 0.05, 0.46, 0.05);
     if (padded) q.box('paint', c, 0, 0.52, -0.2, 0.42, 0.3, 0.05); else for (const y of [0.52, 0.7]) q.box(...L.wood, 0, y, -0.2, 0.36, 0.09, 0.04);
   },
-  stool(q) { const { L } = q; const metal = ['mid', 'plain', 'future'].includes(L.style); q.shape(...(metal ? ['paint', L.cloth[0]] : L.wood), q.geo.barrel, 0, 0.58, 0, 0.4, 0.08, 0.4); if (metal) { q.shape(...L.metal, q.geo.barrel, 0, 0.28, 0, 0.07, 0.56, 0.07); q.shape(...L.metal, q.geo.barrel, 0, 0.02, 0, 0.36, 0.04, 0.36); } else legs(q, L.dark, 0.32, 0.32, 0.55, 0.05); },
+  stool(q) {
+    const { L } = q;
+    if (L.accent) {
+      for (const [y, w, h, c] of [[0.035, 0.49, 0.07, '#56626c'], [0.085, 0.36, 0.04, '#e4eeeb'], [0.32, 0.115, 0.48, '#b3cbcf'], [0.55, 0.53, 0.105, '#c3d8d6'], [0.65, 0.51, 0.13, L.cloth[0]]])
+        q.shape('paint', c, q.geo.barrel, 0, y, 0, w, h, w);
+      q.shape(...L.metal, q.geo.hoop, 0, 0.23, 0, 0.42, 0.42, 0.42);
+      return;
+    }
+    const metal = ['mid', 'plain', 'future'].includes(L.style); q.shape(...(metal ? ['paint', L.cloth[0]] : L.wood), q.geo.barrel, 0, 0.58, 0, 0.4, 0.08, 0.4); if (metal) { q.shape(...L.metal, q.geo.barrel, 0, 0.28, 0, 0.07, 0.56, 0.07); q.shape(...L.metal, q.geo.barrel, 0, 0.02, 0, 0.36, 0.04, 0.36); } else legs(q, L.dark, 0.32, 0.32, 0.55, 0.05); },
   bench(q) { const { L } = q; q.box(...L.wood, 0, 0.34, 0, 1.8, 0.06, 0.36); for (const x of [-0.75, 0.75]) q.box(...L.dark, x, 0, 0, 0.08, 0.34, 0.32); },
   booth(q) { const { L } = q, c = L.cloth[0]; q.box(...L.dark, 0, 0, 0, 1.9, 0.2, 0.6); q.box('paint', c, 0, 0.2, 0.06, 1.88, 0.18, 0.62); q.box('paint', c, 0, 0.38, -0.32, 1.88, 0.62, 0.18); for (const x of [-0.6, 0, 0.6]) q.box('paint', '#f4ece0', x, 0.4, -0.22, 0.05, 0.56, 0.02); q.box(...L.metal, 0, 1, -0.32, 1.92, 0.04, 0.2); },
   sofa(q) { const { L } = q, c = tone(q, L.cloth); q.box('paint', c, 0, 0.08, 0.02, 1.86, 0.28, 0.76); q.box('paint', c, 0, 0.36, -0.29, 1.86, 0.38, 0.2); for (const x of [-0.86, 0.86]) q.box(...(L.style === 'classic' || L.style === 'rustic' ? L.dark : ['paint', c]), x, 0.08, 0.02, 0.16, 0.48, 0.78); for (const x of [-0.39, 0.39]) q.box('paint', shade(c, 1.18), x, 0.36, 0.08, 0.74, 0.09, 0.6); },
@@ -341,6 +461,7 @@ const DRAW = {
   // Counters and desks
   counter(q) {
     const { L } = q;
+    if (L.accent) return service(q, false);
     if (ARMS.includes(q.name)) { // a lit glass case of handguns, with a till
       q.box('paint', '#34393f', 0, 0, 0, 2, 0.42, 0.7); q.box('paint', '#2c4438', 0, 0.42, 0, 1.96, 0.02, 0.66); q.box(...L.wood, 0, 0.9, 0, 2, 0.05, 0.74); q.box('glow', '#fff4dc', 0, 0.885, 0.3, 1.9, 0.012, 0.03);
       for (const x of [-0.98, 0, 0.98]) for (const z of [-0.33, 0.33]) q.box(...L.metal, x, 0.42, z, 0.03, 0.48, 0.03);
@@ -356,6 +477,7 @@ const DRAW = {
   },
   bar(q) {
     const { L } = q;
+    if (L.accent) return service(q, true);
     q.box(...(L.style === 'future' ? L.dark : L.wood), 0, 0, 0, 2, 0.86, 0.6); q.box(...(L.style === 'future' ? L.wood : L.dark), 0, 0.86, 0, 2, 0.07, 0.82); q.box(...L.metal, 0, 0.16, 0.42, 1.96, 0.05, 0.05);
     if (L.strip) for (const y of [0.3, 0.6]) q.box('glow', y < 0.5 ? L.strip : '#ff70d0', 0, y, 0.31, 1.9, 0.04, 0.02);
     for (let i = 0; i < 4; i++) { const x = -0.8 + q.r() * 1.6; q.shape('paint', tone(q, ['#4c7c4c', '#8c4c2c', '#c8a050', '#d8e0e0']), q.geo.barrel, x, 1.03, -0.15 + q.r() * 0.2, 0.08, 0.22, 0.08); }
@@ -693,6 +815,7 @@ const DRAW = {
     const c = tone(q, q.L.cloth.slice(0, 2)); q.box(...q.L.dark, 0, 2.2, -0.44, 0.76, 0.05, 0.05); q.box('paint', c, 0, 1.2, -0.46, 0.62, 1, 0.02); q.box('paint', q.L.cloth[2], 0, 1.55, -0.445, 0.24, 0.34, 0.01); for (const x of [-0.27, 0.27]) q.box('paint', q.L.cloth[2], x, 1.2, -0.445, 0.04, 1, 0.01);
   },
   picture(q) {
+    if (q.L.cinema) return q.panel('poster', q.r() < 0.5, 0, 1.04, -0.47, 0.9, 1.27);
     const { L, name } = q, r = q.r();
     if (L.style === 'asian') { q.box('paint', '#f0e8d0', 0, 1.05, -0.47, 0.36, 0.95, 0.02); q.box('paint', '#34302c', 0.02, 1.35, -0.455, 0.1, 0.36, 0.01); q.box('paint', '#b03428', 0.08, 1.2, -0.455, 0.07, 0.07, 0.01); return; }
     if (q.level.kind === 'lab' && r < 0.7) { // a table of the elements, or the solar system
@@ -733,6 +856,18 @@ const DRAW = {
   // On the ceiling
   lamp(q) {
     const { L } = q, H = L.height, c = q.glow;
+    if (L.fitting === 'pendant' && q.flush) {
+      q.shape('paint', L.accent, q.geo.barrel, 0, H - 0.045, 0, 0.58, 0.09, 0.58);
+      q.shape('glow', c, q.geo.barrel, 0, H - 0.11, 0, 0.47, 0.06, 0.47);
+      return;
+    }
+    if (L.fitting === 'pendant') {
+      q.box(...L.dark, 0, H - 0.46, 0, 0.035, 0.46, 0.035);
+      q.shape('paint', L.accent, q.geo.dome, 0, H - 0.57, 0, 0.72, 0.45, 0.72);
+      q.shape(...L.dark, q.geo.barrel, 0, H - 0.57, 0, 0.74, 0.04, 0.74);
+      q.shape('glow', c, q.geo.ball, 0, H - 0.59, 0, 0.68, 0.12, 0.68);
+      return;
+    }
     if (L.fitting === 'cage') { q.box(...L.dark, 0, H - 0.1, 0, 0.5, 0.1, 0.3); q.box('glow', c, 0, H - 0.24, 0, 0.4, 0.14, 0.2); for (const x of [-0.14, 0, 0.14]) q.box(...L.dark, x, H - 0.26, 0, 0.02, 0.17, 0.23); return; }
     if (L.fitting === 'sky') { q.box(...L.dark, 0, H - 0.05, 0, 1.5, 0.05, 1.1); q.box('glow', shade(L.sky, 1.1), 0, H - 0.06, 0, 1.4, 0.015, 1); for (const x of [-0.35, 0, 0.35]) q.box(...L.dark, x, H - 0.08, 0, 0.04, 0.03, 1); return; }
     if (L.fitting === 'bowl') { for (const a of [0.5, 2.6, 4.7]) q.tube('paint', '#2c2826', [0, H, 0], [Math.cos(a) * 0.28, H - 0.7, Math.sin(a) * 0.28], 0.015, 0.015); q.shape('paint', '#2c2826', q.geo.dome, 0, H - 0.7, 0, 0.62, -0.5, 0.62); q.shape('glow', c, q.geo.ball, 0, H - 0.68, 0, 0.54, 0.2, 0.54); return; }
@@ -763,6 +898,6 @@ function sleep(q, w) {
 }
 function shade(hex, m) { const n = parseInt(hex.slice(1), 16); return '#' + [16, 8, 0].map(s => Math.max(0, Math.min(255, Math.round((n >> s & 255) * m))).toString(16).padStart(2, '0')).join(''); }
 
-const api = { DRAW, STOCK, model, shade };
+const api = { DRAW, STOCK, model, shade, keeper };
 if (typeof module !== 'undefined') module.exports = api; else window.pieces = api;
 })();

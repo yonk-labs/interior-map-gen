@@ -1,8 +1,8 @@
 // node test.js [seeds per kind, era and size, default 50] [one kind] [one size] [one era].
 // Without a kind, everything runs, split over several processes.
 const assert = require('assert');
-const { interior, litFrom, PIECES, KINDS, ERAS, SIZES, NAMES, DIRS, ARTS } = require('./public/interior.js');
-const { T, WALKABLE, lineOfSight } = require('./public/houses/town.js');
+const { interior, litFrom, PIECES, KINDS, ERAS, SIZES, NAMES, DIRS, ARTS, period, trade } = require('./public/interior.js');
+const { T, WALKABLE, lineOfSight, ERAS: townEras } = require('./public/houses/town.js');
 
 const SEEDS = +process.argv[2] || 50, only = process.argv[3], sizes = process.argv[4] ? [process.argv[4]] : SIZES, eras = process.argv[5] ? [process.argv[5]] : ERAS, stats = {};
 const line = (kind, s) => console.log(`${kind.padEnd(17)} ${String(s.maps).padStart(5)} maps · ${(s.props / s.maps).toFixed(0)} pieces · ${(s.open / s.maps).toFixed(0)} open squares · retries mean ${(s.tries / s.maps).toFixed(2)}, worst ${s.worst}`);
@@ -119,11 +119,30 @@ for (const size of SIZES) for (let seed = 0; seed < 40; seed++) {
   if (size !== 'small') assert(rooms.some(r => r.type === 'test chamber' && props.some(q => q.piece === 'apparatus' && inside(r, q))), `lab ${size} ${seed}: no test chamber`);
   assert.strictEqual(interior({ name: 'Library', size, seed }).kind, 'library');
 }
-// Comic, cel and toon are ways of drawing: they never change the layout, and only a map that asked for one says so. The town's drawn eras are their base era in that style.
+// Main Street accepts each sign name from the town. Its default ink and the explicit art choices share a layout.
+const street = townEras.mainstreet;
+for (const name of [...street.names, ...street.destinations]) {
+  const m = interior({ era: 'mainstreet', name, seed: 'door-12', size: 'small' });
+  assert(NAMES[m.kind].mainstreet.includes(name) && m.name === name && m.era === 'mainstreet' && m.art === 'comic', name);
+}
+for (const size of SIZES) {
+  const opts = { era: 'mainstreet', seed: 1957, size };
+  const diner = interior({ ...opts, name: "Rita's Diner" }), hardware = interior({ ...opts, name: "Hank's Hardware" });
+  assert(diner.kind === 'restaurant' && diner.props.some(p => p.piece === 'bar'));
+  assert.deepStrictEqual(diner.tiles, interior({ ...opts, era: 'fifties', name: 'Diner' }).tiles);
+  assert(hardware.kind === 'shop' && hardware.props.some(p => p.piece === 'rack'));
+  const bijou = interior({ ...opts, name: 'Bijou Theater' });
+  assert(bijou.rooms.some(r => r.type === 'lobby') && bijou.rooms.some(r => r.type === 'auditorium'));
+  assert(bijou.props.some(p => p.piece === 'moviescreen') && bijou.props.filter(p => p.piece === 'cinemaseat').length >= 4);
+}
+// Comic, cel and toon are ways of drawing and never change the layout.
 for (const kind of KINDS) for (const era of ERAS) {
-  const plain = interior({ kind, era, size: 'small', seed: 3 }); assert(!('art' in plain), `${kind}/${era}: art was not asked for`);
+  const opts = { kind, era, size: 'small', seed: 3 };
+  const plain = interior({ ...opts, art: 'realistic' });
+  assert(!('art' in plain), `${kind}/${era}: realistic must omit art`);
+  assert.deepStrictEqual(interior(opts), era === 'mainstreet' ? { ...plain, art: 'comic' } : plain, `${kind}/${era}: default art`);
   for (const style of ARTS.slice(1)) {
-    const { art, ...rest } = interior({ kind, era, size: 'small', seed: 3, art: style });
+    const { art, ...rest } = interior({ ...opts, art: style });
     assert(art === style, `${kind}/${era}: art is ${art}, not ${style}`); assert.deepStrictEqual(rest, plain, `${kind}/${era}: ${style} changes the layout`);
   }
 }
@@ -188,7 +207,7 @@ const missing = new Set(), use = (id, [m, tint]) => {
 };
 assert.deepStrictEqual(Object.keys(DRAW).sort(), Object.keys(PIECES).sort(), 'every piece has a drawing');
 const looksTried = [...['shop', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave'].flatMap(k => ERAS.map(e => [k, e, {}])),
-  ...Object.keys(SURFACES).flatMap(surface => [['shop', 'modern', { surface }], ['cave', 'castle', { surface }]]), ...NAMES.shop.modern.map(name => ['shop', 'modern', { name }]), ...Object.keys(LAMPS).map(light => ['dungeon', 'castle', { light }])];
+  ...Object.keys(SURFACES).flatMap(surface => [['shop', 'modern', { surface }], ['cave', 'castle', { surface }]]), ...NAMES.shop.mainstreet.map(name => ['shop', 'mainstreet', { name }]), ...NAMES.shop.modern.map(name => ['shop', 'modern', { name }]), ...Object.keys(LAMPS).map(light => ['dungeon', 'castle', { light }])];
 for (const [kind, era, pick] of looksTried) {
   const L = look(kind, era, pick), of = `${kind}/${era}/${pick.surface || pick.light || ''}`;
   for (const part of ['wall', 'floor', 'ceil', 'trim', 'dado', 'dark']) if (L[part]) use(`${of} ${part}`, L[part]);
@@ -200,7 +219,8 @@ for (const [kind, era, pick] of looksTried) {
       if (solid) assert(Math.abs(x) < w / 2 + 0.1 && Math.abs(z) < d / 2 + 0.1 && !(type === 'low' && y > 1.45 && !['stove', 'canopybed'].includes(piece)) /* a pipe and four posts: you see past them */, `${id}: sticks out at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`);
     };
     for (const draw of piece === 'shelf' && ['fifties', 'nineties'].includes(era) ? [DRAW.shelf, ...Object.values(STOCK)] : [DRAW[piece]]) draw({
-      L, era, glow: L.light, name: pick.name || 'Sample', level: { kind, underground: !['shop', 'library', 'lab', 'prison'].includes(kind) }, r: () => (n = n * 16807 % 2147483647) / 2147483647,
+      L, era: period(era), glow: L.light, name: trade(era, pick.name) || 'Sample', level: { kind, underground: !['shop', 'library', 'lab', 'prison'].includes(kind) }, r: () => (n = n * 16807 % 2147483647) / 2147483647,
+      panel: (design, value, x, y, z, w, h) => { point(x - w / 2, y, z); point(x + w / 2, y + h, z); },
       geo: new Proxy({}, { get: (_, k) => k }),
       box: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },
       slab: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },

@@ -107,13 +107,26 @@ function own(kind, era) {
   if (kind === 'prison') return { ...base, ...UNDER, ...JAIL[era], height: 2.7, ambient: 0.42, power: 1.2 };
   return { ...base, height: 2.7, ambient: 0.5 };
 }
-function look(kind, era, { surface, light } = {}) {
-  const L = own(kind, era), S = SURFACES[surface], lamps = LAMPS[light || (S && S.light)];
+// Enamel, walnut and brass above ground, brick and green water below Maple Falls.
+function mainStreet(kind, name) {
+  const L = own(kind, 'fifties');
+  Object.assign(L, { wood: ['oak', '#efad68'], dark: ['paint', '#49302a'], metal: ['paint', '#b7ced1'],
+    cloth: ['#c63228', '#198d89', '#edac40'], rug: ['#a62c23', '#f4bf60'], enamel: ['#72beb4', '#ffe4af'], light: '#ffdda1' });
+  if (kind === 'sewer') return { ...L, wall: ['redbrick', '#bd8560'], water: '#238687', second: '#60deb6' };
+  if (['cave', 'dungeon', 'prison'].includes(kind)) return { ...L, second: '#73d8c6' };
+  const cinema = ['Bijou Theater', 'Movie Theater'].includes(name), tools = ["Hank's Hardware", 'Hardware Store', "Pip's Garage"].includes(name);
+  const accent = cinema ? '#90202a' : tools ? '#245569' : kind === 'restaurant' ? '#bc3226' : '#207c77';
+  const floor = ['shop', 'restaurant'].includes(kind) ? ['checker', '#ffeac1', tools ? '#cb754b' : '#353337'] : ['parquet', '#ffcd8d'];
+  return { ...L, wall: ['plaster', '#ffe0a5'], dado: tools ? L.wood : ['paint', cinema ? accent : '#388f88'], trim: ['paint', '#e7a344'],
+    floor, ceil: ['plaster', '#fff0cd'], fitting: 'pendant', accent, cinema };
+}
+function look(kind, era, { surface, light, name } = {}) {
+  const L = era === 'mainstreet' ? mainStreet(kind, name) : own(kind, era), S = SURFACES[surface], lamps = LAMPS[light || (S && S.light)];
   if (S) Object.assign(L, UNDER, { wall: S.wall, floor: S.floor, ceil: S.ceil, dado: S.dado || null, trim: S.trim || null, stone: S.wall, liquid: S.liquid, plain: true }, L.rough && { wall: [S.rock, WHITE], ceil: [S.rock, '#d0d0d0'], floor: [S.ground, WHITE], dado: null, trim: null }, L.den && { den: { wall: [S.rock, WHITE], ceil: [S.rock, '#d0d0d0'], floor: [S.ground, WHITE] } });
   if (lamps) { Object.assign(L, { second: null, flame: null, sky: null }, lamps); L.power *= L.height > 2.8 ? 1.15 : 1; }
   return L;
 }
-const roomFloor = (L, type) => L.plain ? null : type === 'firing range' ? ['concrete', '#a8acac'] : WET.includes(type) ? L.wet : PLAIN.includes(type) && L.floor[0] === 'checker' ? L.stone : null;
+const roomFloor = (L, type) => L.plain ? null : type === 'auditorium' ? ['carpet', '#af2835'] : type === 'firing range' ? ['concrete', '#a8acac'] : WET.includes(type) ? L.wet : PLAIN.includes(type) && L.floor[0] === 'checker' ? L.stone : null;
 
 const api = { look, roomFloor, SURFACES, LAMPS };
 if (typeof module !== 'undefined') module.exports = api; else window.looks = api;

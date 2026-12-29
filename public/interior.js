@@ -25,11 +25,13 @@ const PIECES = {
   cubicle: [2, 1, 'low'], standdesk: [2, 1, 'low'], execdesk: [2, 1, 'low'], serverrack: [1, 1, 'tall'],
   clothesrack: [2, 1, 'low'], roundrack: [1, 1, 'low'], foldtable: [1, 1, 'low'], clotheswall: [2, 1, 'tall'], fittingroom: [1, 1, 'tall'], records: [2, 1, 'low'],
   hazdrum: [1, 1, 'low'], teslacoil: [1, 1, 'tall'], roboarm: [1, 1, 'tall'], cryopod: [2, 1, 'low'], generator: [2, 1, 'low'],
+  moviescreen: [5, 1, 'tall'], cinemaseat: [1, 1, 'low'],
   lane: [1, 1, 'low'], target: [1, 1, 'low'], lumber: [2, 1, 'low'], ladder: [1, 1, 'tall'],
   stalagmite: [1, 1, 'tall'], boulder: [1, 1, 'low'], crystal: [1, 1, 'low'], valve: [1, 1, 'low'],
   stairsup: [1, 2, 'stairs'], stairsdown: [1, 2, 'stairs'],
   rug: [3, 2, 'flat'], mat: [1, 1, 'flat'], cushion: [1, 1, 'flat'], bones: [1, 1, 'flat'], rubble: [1, 1, 'flat'], mushrooms: [1, 1, 'flat'], drain: [1, 1, 'flat'],
   sconce: [1, 1, 'wall'], banner: [1, 1, 'wall'], picture: [1, 1, 'wall'], window: [1, 1, 'wall'], mirror: [1, 1, 'wall'], neon: [1, 1, 'wall'], pipe: [1, 1, 'wall'], board: [1, 1, 'wall'],
+  dishes: [1, 1, 'wall'], velvetrope: [2, 1, 'low'],
   lamp: [1, 1, 'ceiling'],
 };
 const TILE = { low: t.COVER, tall: t.TREE };
@@ -46,8 +48,25 @@ const NAMES = {
   prison: { medieval: ['Watch House'], castle: ['Guardhouse'], japan: ['Guardhouse'], west: ['Jail'], future: ['Security'] },
   dungeon: { medieval: ['Crypt'], castle: ['Castle Dungeon'], japan: ['Shrine Vaults'], west: ['Abandoned Mine'], victorian: ['Catacombs'], modern: ['Bunker'], fifties: ['Fallout Shelter'], seventies: ['Bunker'], nineties: ['Sealed Laboratory'], future: ['Derelict Station'] },
 };
+// Use the town's signs verbatim in saved maps, and the corresponding trade when furnishing a room.
+NAMES.shop.mainstreet = ['Bijou Theater', "Hank's Hardware", 'Pharmacy', 'General Store', "Sal's Barbershop", 'Spin City Records', "Gus's Gas", "Pip's Garage",
+  'Florist', 'Clock Shop', 'Maple Books', 'Five & Dime', 'Gem Jewelers', "Rosa's Trading Post", 'Town Arcade', 'Hi-Fi Repair', 'Skyview Drive-In', 'Wonder Wheel', 'Maple Lanes', 'Clothing Store'];
+NAMES.restaurant.mainstreet = ["Rita's Diner", 'Soda Pop', 'Bakery', 'Ice Cream'];
+NAMES.office.mainstreet = ['WFM Radio', 'Maple Falls Bank', 'Post Office', 'Daily News', 'Maple Falls High'];
+NAMES.hotel.mainstreet = ['Starlite Motel'];
+NAMES.library.mainstreet = ['Library'];
+NAMES.lab.mainstreet = ['Atomic Laboratory'];
+NAMES.prison.mainstreet = ['Police Station'];
+NAMES.dungeon.mainstreet = ['Fallout Shelter'];
+const TRADES = {
+  "Hank's Hardware": 'Hardware Store', "Sal's Barbershop": 'Barber', 'Spin City Records': 'Record Store', "Gus's Gas": 'Gas Station',
+  "Pip's Garage": 'Garage', 'Town Arcade': 'Arcade', "Rosa's Trading Post": 'General Store', 'Hi-Fi Repair': 'Hardware Store',
+  "Rita's Diner": 'Diner', 'Movie Theater': 'Bijou Theater',
+};
+const trade = (era, name) => era === 'mainstreet' && Object.hasOwn(TRADES, name) ? TRADES[name] : name;
+const period = era => era === 'mainstreet' ? 'fifties' : era;
 const KINDS = ['shop', 'restaurant', 'home', 'hotel', 'office', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave'];
-const ERA_LIST = ['castle', 'medieval', 'japan', 'west', 'victorian', 'fifties', 'seventies', 'nineties', 'modern', 'future'];
+const ERA_LIST = ['castle', 'medieval', 'japan', 'west', 'victorian', 'fifties', 'mainstreet', 'seventies', 'nineties', 'modern', 'future'];
 // Width from-to, height from-to, floors from-to. (A prison's height follows from its cells.) A standard town map is 72x52,
 // and one of its squares is two of these across: a large dungeon covers as much ground as a whole town.
 const SIZES = {
@@ -61,6 +80,7 @@ const SIZES = {
   prison: { small: [14, 20], medium: [28, 38], large: [58, 74] },
   dungeon: { small: [70, 74, 50, 54, 2, 2], medium: [100, 108, 72, 80, 3, 3], large: [140, 148, 100, 108, 3, 3] },
   sewer: { small: [46, 60, 34, 44], medium: [70, 84, 50, 60], large: [104, 120, 74, 86] },
+  'Bijou Theater': { small: [12, 12, 16, 17], medium: [18, 22, 17, 19], large: [30, 36, 26, 30] },
   'Gun Range': { small: [10, 10, 15, 15], medium: [16, 18, 22, 22], large: [26, 30, 32, 38] }, // a shop with a layout of its own
   cave: { small: [46, 60, 36, 46, 1, 2], medium: [72, 84, 52, 60, 2, 2], large: [104, 120, 76, 88, 2, 3] },
 };
@@ -78,6 +98,8 @@ const FOOD = { wall: ['shelf'], aisle: ['produce', 'shelf', 'produce'], extra: [
 const GOODS = { wall: ['shelf'], aisle: ['shelf', 'display', 'shelf'], extra: ['barrel', 'crate', 'plant', 'cabinet'] };
 const CLOTHES = { wall: ['clotheswall', 'clotheswall', 'clotheswall', 'mannequin'], aisle: ['clothesrack', 'roundrack', 'clothesrack', 'foldtable'], extra: ['fittingroom', 'fittingroom', 'mannequin', 'mannequin', 'bench', 'plant'] };
 const STOCK = {
+  'Maple Books': { wall: ['bookcase'], aisle: ['bookcase', 'display'], extra: ['shelf', 'shelf', 'bookcart', 'armchair'] },
+  Florist: { wall: ['shelf', 'shelf', 'plant'], aisle: ['plant', 'display'], extra: ['plant', 'plant', 'plant', 'shelf'] },
   Pharmacy: { wall: ['shelf'], aisle: ['shelf', 'display', 'shelf'], extra: ['fridge', 'cabinet', 'bench', 'plant'] },
   'Pawn Shop': { wall: ['rack', 'shelf', 'shelf'], aisle: ['display', 'shelf', 'display'], extra: ['tv', 'piano', 'jukebox', 'armour', 'mannequin', 'chest', 'cabinet'] },
   'Record Store': { wall: ['shelf', 'records'], aisle: ['records', 'records', 'display'], extra: ['jukebox', 'sofa', 'plant', 'records'] },
@@ -329,6 +351,7 @@ const LAYOUTS = {
     p.keep(p.start.x, p.start.y);
     const floor = { x: 1, y: top, w: W - 2, h: H - 1 - top };
     p.put('mat', p.start.x, p.start.y);
+    if (o.mainstreet && o.name === 'Hardware Store') p.put('rack', 1, top, 1);
     if (o.name === 'Barber') for (let y = top + 1; y < H - 3; y += 2) { if (p.put('barberchair', 2, y, 1)) p.put('mirror', 1, y, 1); }
     if (['Arcade', 'Mall', 'Video Rental', 'Record Store', 'Diner'].includes(o.name)) for (let n = 0; n < 3; n++) p.against(o, floor, 'neon', 'NW');
     // Aisles run away from the door, so you look down them when you walk in.
@@ -353,6 +376,34 @@ const LAYOUTS = {
     if (back) for (let n = 0; n < 2 * more; n++) p.against(o, back, 'shelf');
     if (back) for (let n = 0; n < 4 * more; n++) p.against(o, back, o.pick(['crate', 'barrel', 'cratestack', 'sacks']));
     decorate(p, o, shop);
+    return p;
+  },
+
+  // The lobby has its own box office and concessions. Two doors lead to aisles beside the seats.
+  'Bijou Theater'(o) {
+    const [W, H] = area(o), p = plan(W, H), mid = W >> 1, wall = H - (o.size === 'large' ? 10 : 9);
+    p.room('auditorium', 1, 1, W - 2, wall - 1);
+    p.room('lobby', 1, wall + 1, W - 2, H - wall - 2);
+    p.wayOut(mid, H - 1, 2);
+    for (const x of [2, W - 3]) p.door(x, wall);
+    p.put('moviescreen', mid - 2, 1);
+    for (let y = 3; y < wall - 1; y += 2) {
+      for (let x = 3; x < W - 3; x++) if (x !== mid && (x - mid) % 6 && p.put('cinemaseat', x, y, 2) && o.chance(0.2)) p.spot('customer', x, y);
+      for (const [x, turn] of [[1, 1], [W - 2, 3]]) p.put('sconce', x, y, turn);
+    }
+    const half = Math.min(5, mid - 3);
+    for (let x = mid - half; x < mid + half; x += 2) p.put('counter', x, wall + 2);
+    p.spot('keeper', mid, wall + 1);
+    for (const side of [-1, 1]) {
+      p.put('picture', mid + side * (half - 1), wall + 1);
+      p.put('velvetrope', mid + side * 2, wall + 4, 1);
+      if (W > 20) for (let x = 4; x < mid - half - 2; x += 2) p.put('bench', side < 0 ? x : W - 2 - x, wall + 1);
+    }
+    for (const [x, turn] of [[1, 1], [W - 2, 3]]) {
+      p.put('picture', x, wall + 2, turn);
+      p.put('bench', x, H - 4, turn);
+    }
+    p.put('mat', mid, H - 2);
     return p;
   },
 
@@ -421,6 +472,10 @@ const LAYOUTS = {
     const extra = { medieval: ['hearth', 'barrel', 'barrel'], castle: ['hearth', 'armour', 'barrel'], japan: ['screen', 'plant', 'screen'], west: ['piano', 'barrel', 'stove'], victorian: ['hearth', 'piano', 'plant'],
       modern: ['plant', 'plant'], fifties: ['jukebox', 'plant'], seventies: ['jukebox', 'arcade', 'plant'], nineties: ['arcade', 'jukebox', 'plant'], future: ['hologram', 'plant', 'machine'] }[o.era];
     for (let n = 0; n < (big ? 3 : 1); n++) for (const piece of extra) p.against(o, { ...hall, y: y0 + 3, h: hall.h - 3 }, piece);
+    if (o.mainstreet) {
+      // Keep the kitchen door clear. Shelves face the dining room, behind the counter.
+      for (let x = bx - 1; x <= bx + units * 2; x++) if (Math.abs(x - bx - units) > 1) p.put('dishes', x, y0);
+    }
     if (['fifties', 'seventies', 'nineties', 'future'].includes(o.era)) for (let n = 0; n < 3; n++) p.against(o, hall, 'neon', 'NEW');
     decorate(p, o, hall);
     return p;
@@ -1041,6 +1096,8 @@ function decorate(p, o, room) {
 
 // What every kind must have: [any of these pieces or spots, how many].
 const NEEDS = {
+  'Bijou Theater': [[['counter'], 2], [['keeper'], 1], [['cinemaseat'], 4], [['moviescreen'], 1]],
+  'Maple Books': [[['counter'], 1], [['bookcase'], 2], [['keeper'], 1]],
   'Gun Range': [[['counter'], 1], [['rack'], 1], [['lane'], 5], [['target'], 5], [['shooter'], 2], [['keeper'], 1]],
   shop: [[['counter'], 1], [['shelf', 'rack', 'machine', 'arcade', 'cratestack', 'fridge', 'clotheswall'], 2], [['display', 'clothesrack', 'roundrack', 'foldtable'], 1], [['keeper'], 1]],
   restaurant: [[['bar'], 1], [['table', 'longtable', 'lowtable'], 5], [['stove'], 1], [['keeper'], 1]],
@@ -1124,23 +1181,24 @@ const STANDING = ['enemy', 'guard', 'keeper', 'shooter'];
 function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
   seed = whole(seed);
   if (drawnEra(era)) [era, art] = drawnEra(era);
-  art = known(art, ARTS); // how it is drawn. Never changes the layout, and is left out of the map unless asked for
+  art = known(art, ARTS); // Drawing never changes the layout.
   const top = dice(seed, 'place'); // anything not asked for is picked from the seed
-  const sold = Object.keys(NAMES).filter(k => Object.values(NAMES[k]).flat().includes(name)); // a name alone is enough to say what kind of place it is
+  const sold = Object.keys(NAMES).filter(k => Object.values(NAMES[k]).flat().includes(trade(era, name))); // a name alone is enough to say what kind of place it is
   kind = known(kind, KINDS) || top.pick(sold.length ? sold : KINDS);
   const eras = ERA_LIST.filter(e => NAMES[kind]?.[e]?.includes(name)); // a named place belongs to its own eras
   era = known(era, ERA_LIST) || top.pick(eras.length ? eras : ERA_LIST);
   size = known(size, SIZE_LIST) || (kind === 'prison' && era === 'west' ? 'small' : top.pick(SIZE_LIST)); // a frontier jail is a small one
-  const b = dice(seed, kind, era, size), names = NAMES[kind]?.[era];
+  if (era === 'mainstreet') art ||= 'comic';
+  const base = period(era), b = dice(seed, kind, base, size), names = NAMES[kind]?.[era];
   if (!name && kind === 'shop') { // the last in each list is the clothing store. It came later and has dice of its own, so other shops stay what they were
-    name = b.pick(names.slice(0, -1)); if (dice(seed, era, size, 'clothes').int(1, names.length) === 1) name = names.at(-1);
+    name = b.pick(names.slice(0, -1)); if (dice(seed, base, size, 'clothes').int(1, names.length) === 1) name = names.at(-1);
   }
   name ||= names ? b.pick(names) : kind[0].toUpperCase() + kind.slice(1);
   const [, , , , low = 1, high = 1] = SIZES[kind][size], levels = b.int(low, high);
   level = Math.max(0, Math.min(levels - 1, Math.trunc(+level) || 0));
   for (let attempt = 0; attempt < 200; attempt++) {
     // o.b gives the same answers on every floor (building size, stairs); the rest differ per floor.
-    const o = { ...dice(seed, kind, era, size, level, attempt), b: dice(seed, kind, era, size, 'building', attempt >> 4), kind, era, size, name, level, levels };
+    const o = { ...dice(seed, kind, base, size, level, attempt), b: dice(seed, kind, base, size, 'building', attempt >> 4), kind, era: base, mainstreet: era === 'mainstreet', size, name: trade(era, name), level, levels };
     const p = (byName(LAYOUTS, o) || LAYOUTS[kind])(o);
     if (!p || !p.start || faults(p, o).length) continue;
     light(p, o, UNDERGROUND.includes(kind));
@@ -1169,6 +1227,6 @@ function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
   throw new Error(`no layout for ${kind}/${era}/${seed}/${level}`);
 }
 
-const api = { interior, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, ARTS, drawnEra, DIRS };
+const api = { interior, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, ARTS, drawnEra, period, trade, DIRS };
 if (node) module.exports = api; else window.indoors = api;
 })();

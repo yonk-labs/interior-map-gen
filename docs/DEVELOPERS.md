@@ -16,11 +16,11 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', si
 |---|---|---|
 | `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave` | The seed picks, or `name` decides |
 | `name` | A type, such as `Smithy`. [All of them](GUIDE.md#eras-and-types) | The seed picks |
-| `era` | `medieval castle japan west victorian fifties seventies nineties modern future`, or a [town era](GUIDE.md#art-styles) such as `cel` | The seed picks |
+| `era` | `medieval castle japan west victorian fifties mainstreet seventies nineties modern future`, or a [town era](GUIDE.md#art-styles) such as `cel` | The seed picks |
 | `size` | `small medium large` | The seed picks. An American West jail is always small |
 | `seed` | A number, or any text such as a door's id | Always the same one. For a surprise, pass your own random number |
 | `level` | Floor, from 0 | 0 |
-| `art` | `realistic comic cel toon` | Realistic |
+| `art` | `realistic comic cel toon` | Comic for Main Street, Realistic elsewhere |
 
 - `art` only says how to draw the level. The layout stays the same.
 - An unknown kind, era or size is reported in the console and picked by the seed instead. An unknown `name` only labels the level.
@@ -28,6 +28,10 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', si
 - It also runs in Node: `require('./public/interior.js').interior({ ... })`.
 
 ## Use what is in it
+
+For Main Street, pass the exterior's exact landmark name. For example, `indoors.interior({ era: 'mainstreet', name: 'Bijou Theater', seed: 1957, size: 'small' })` selects a shop with a lobby and auditorium. All 30 town sign names work. Most use an existing layout for their trade. The level keeps `era: 'mainstreet'` and defaults to `art: 'comic'`. Keep the town's `shopart.js` and the interior's `comic/` folder in offline builds.
+
+The generator page passes `{ keepers: true }` to `indoors.show` to preview a clerk at the first Main Street service desk. Games can opt in the same way. The clerk is scenery and leaves collision and the exported keeper spot unchanged.
 
 A level is plain data, described in [Level format](MAP-FORMAT.md). The parts a game needs most:
 
@@ -53,6 +57,7 @@ A whole page, with walking and working stairs. Put it in `public/`, next to `ind
 <script src="houses/templates.js"></script>
 <script src="houses/scenery.js"></script>
 <script src="houses/civic.js"></script>
+<script src="houses/shopart.js"></script>
 <script src="houses/view3d.js"></script>
 <script src="interior.js"></script>
 <script src="looks.js"></script>

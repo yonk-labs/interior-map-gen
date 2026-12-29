@@ -26,7 +26,7 @@ function makeShapes(THREE) {
   };
   const coat = () => { const g = new THREE.BoxGeometry(1, 1, 1, 1, 2, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 0.4) p.setXYZ(i, p.getX(i) * 0.6, y, p.getZ(i) * 0.4); else if (y > -0.4) p.setY(i, 0.36); } return g; };
   const all = {
-    soft: bevel(), coat: coat(), barrel: cylinder(10), ball: new THREE.IcosahedronGeometry(0.5, 1), sphere: new THREE.SphereGeometry(0.5, 40, 24), cone: new THREE.ConeGeometry(0.5, 1, 7), dome: new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2),
+    soft: bevel(), coat: coat(), barrel: cylinder(10), ball: new THREE.IcosahedronGeometry(0.5, 1), sphere: new THREE.SphereGeometry(0.5, 40, 24), oval: new THREE.SphereGeometry(0.5, 20, 12), cone: new THREE.ConeGeometry(0.5, 1, 7), dome: new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2),
     disc: cylinder(18).rotateX(Math.PI / 2), wheel: cylinder(12).rotateX(Math.PI / 2), long: cylinder(8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), ring, hoop: ring.clone().rotateX(Math.PI / 2),
   };
   return Object.fromEntries(Object.entries(all).map(([k, g]) => [k, [0, 1, 2, 3].map(n => (g.index ? g.toNonIndexed() : g.clone()).rotateY(n * Math.PI / 2))]));
@@ -38,11 +38,15 @@ function painter(B, L, map, p, back = 0) {
   const at = ([x, y, z]) => [cx + x * c + (z - back) * s, y, cz - x * s + (z - back) * c];
   let n = map.seed * 31 + p.x * 131 + p.y * 977 + 1;
   const q = {
-    L, glow: (p.x + p.y) % 2 && L.second || L.light, era: map.era, name: map.name, // neon alternates between two colours
+    L, glow: (p.x + p.y) % 2 && L.second || L.light, era: indoors.period(map.era), name: indoors.trade(map.era, map.name), // neon alternates between two colours
     level: map, geo: shapes, walled: back > 0, few: L.quality === 'low',
     // Something from models/goods.json, standing at x, y, z. roll turns it like a clock hand, pitch tips it forwards.
     good(name, x, y, z, { tint = '#c8b48c', yaw = 0, roll = 0, pitch = 0, size = 1 } = {}) { (B.goods ||= []).push({ name, tint, at: at([x, y, z]), yaw: p.turn * Math.PI / 2 + yaw, roll, pitch, size }); },
     size: name => measure(goods.high[name]),
+    panel(design, value, x, y, z, w, h) {
+      const canvas = shopArt[design](value);
+      B.panel(design + ':' + value, canvas, (u, v) => at([x + (u - 0.5) * w, y + v * h, z]));
+    },
     r: () => noise(n++, 3.7),
     box(mat, tint, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.box(mat, tint, a, y, b, odd ? d : w, h, odd ? w : d); },
     shape(mat, tint, geometry, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.shape(mat, tint, geometry[p.turn], a, y, b, odd ? d : w, h, odd ? w : d); },
@@ -156,8 +160,15 @@ function lampLit(material) {
   };
   return material;
 }
-const surface = { get(name) {
-  if (inked) return comic.material(name);
+// The town builder caches canvas signs through this same material interface.
+const surface = {
+  has: name => surfaces.has(name),
+  set: (name, material) => surfaces.set(name, material),
+  get: getSurface,
+};
+function getSurface(name) {
+  if (inked) return comic.material(name, name.startsWith('sign:') ? surfaces.get(name).map : null);
+  if (name.startsWith('sign:')) return surfaces.get(name);
   const id = plain ? name + ' plain' : name;
   if (surfaces.has(id)) return surfaces.get(id);
   const { THREE, materials, renderer } = world;
@@ -183,7 +194,7 @@ const surface = { get(name) {
   made.name = name;
   surfaces.set(id, made);
   return made;
-} };
+}
 
 // Open caverns inside a dungeon: how many squares each of their squares is from rock, or 0 for everywhere else.
 function caverns(map) {
@@ -312,14 +323,14 @@ function leaf(B, L, map, kind) {
     for (let n = 0; n < 6; n++) B.box(...(beam && n % 5 ? ['glow', '#ff6a4c'] : m), 0.04 + n * (w - 0.08) / 5, 0.03, 0, n % 5 ? 0.045 : 0.08, h - 0.03, n % 5 ? 0.045 : 0.07);
     return B.box(...m, w - 0.1, 0.82, 0, 0.16, 0.2, 0.1);
   }
-  const iron = map.kind === 'sewer' || (map.underground && ['modern', 'fifties', 'seventies', 'nineties', 'future'].includes(map.era)), out = kind === 'out';
+  const iron = map.kind === 'sewer' || (map.underground && ['modern', 'fifties', 'seventies', 'nineties', 'future'].includes(indoors.period(map.era))), out = kind === 'out';
   const m = iron ? ['paint', '#6c7674'] : L.style === 'asian' ? ['paint', '#f0e6cc'] : L.style === 'future' ? ['composite', '#e4ecf4'] : L.wood, e = iron ? ['paint', '#4c5452'] : L.dark;
   B.box(...m, w / 2, 0.02, 0, w, h, 0.06);
   if (L.style === 'asian' && !iron) { for (const x of [0.03, 0.31, 0.58, w - 0.03]) B.box(...e, x, 0.02, 0, 0.05, h, 0.08); for (const y of [0.02, 0.5, 1, 1.45, h - 0.04]) B.box(...e, w / 2, y, 0, w, 0.05, 0.08); }
   else if (L.style === 'rustic' && !iron) for (const y of [0.3, 1.4]) B.box('paint', '#3c3a38', w / 2 - 0.08, y, 0, w - 0.18, 0.08, 0.09);
   else if (L.strip) B.box('glow', out ? '#7cffb0' : L.strip, w / 2, 1, 0, 0.5, 0.05, 0.075);
   else for (const y of [0.16, 1]) B.box(...e, w / 2, y, 0, 0.6, 0.66, 0.07);
-  if (out && ['modern', 'nineties', 'fifties', 'seventies'].includes(map.era)) B.box('glow', '#d8ecf8', w / 2, 1.02, 0, 0.56, 0.62, 0.08);
+  if (out && ['modern', 'nineties', 'fifties', 'seventies'].includes(indoors.period(map.era))) B.box('glow', '#d8ecf8', w / 2, 1.02, 0, 0.56, 0.62, 0.08);
   B.shape('paint', '#c8a860', shapes.ball[0], w - 0.09, 0.95, 0, 0.09, 0.09, 0.2);
 }
 
@@ -426,7 +437,7 @@ async function show(el, map, own) {
   if (drawn) { comic ||= (await import('./comic.js')).default(world); await comic.load(art); }
   const { THREE, scene } = world, L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), quality = ['low', 'medium'].includes(L.quality) ? L.quality : 'high', wanted = new Map(), modelled = new Map();
   const against = p => { const a = p.turn * Math.PI / 2; return map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL; }; // its back to a wall
-  if (!drawn) for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, map.kind); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
+  if (!drawn && map.era !== 'mainstreet') for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, map.kind); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
   L.quality = quality;
   await world.quality(quality); // the town's own switch: model folder, sharpness, shared textures
   for (const name of wanted.keys()) PROPS[name] ||= [1, 0.7];
@@ -442,10 +453,38 @@ async function show(el, map, own) {
     const [base, upper, cap] = [0, 0, 0].map(() => builder(THREE, surface));
     shell(map, L, base, upper, cap);
     const deep = caverns(map), rocky = { ...L, rough: true, stone: L.den?.wall || L.stone }; // furniture in a cavern is drawn as it is in a cave
+    const service = { shop: 'counter', restaurant: 'bar', office: 'reception', hotel: 'reception', library: 'reception' }[map.kind];
+    const counters = map.era === 'mainstreet' && service ? map.props.filter(p => p.piece === service) : [];
+    // Some lobbies have two desks with a passage between. Hang the sign over the first run.
+    const left = counters[0];
+    let right = left;
+    for (const next of counters.slice(1)) {
+      if (next.x !== right.x + right.w || next.y !== right.y) break;
+      right = next;
+    }
+    const centre = left && (left.x + right.x + right.w) / 2;
     for (const p of map.props) {
       const bare = modelled.has(p), draw = bare ? pieces.STOCK[modelled.get(p)] : pieces.DRAW[p.piece]; if (!draw) continue;
       const type = indoors.PIECES[p.piece][2], behind = BACK[p.piece] && against(p);
-      draw(painter(type === 'wall' || type === 'ceiling' ? upper : base, deep[p.y * map.width + p.x] ? rocky : L, map, p, behind ? BACK[p.piece] * (bare ? 0.8 : 1) : 0));
+      const q = painter(type === 'wall' || type === 'ceiling' ? upper : base, deep[p.y * map.width + p.x] ? rocky : L, map, p, behind ? BACK[p.piece] * (bare ? 0.8 : 1) : 0);
+      q.first = p === left;
+      // Low-hanging lamps can cover lettering from the entrance.
+      q.flush = p.piece === 'lamp' && left && Math.abs(p.x + 0.5 - centre) < 2.3 && Math.abs(p.y - left.y) < 2;
+      draw(q);
+    }
+    if (left) {
+      // A hanging enamel sign over the serving counter. Keep the space underneath clear for walking.
+      const sign = map.name === 'Movie Theater' ? 'Bijou Theater' : map.name;
+      if (Object.hasOwn(shopArt.designs, sign)) {
+        const x = centre, z = left.y + 0.5;
+        const w = Math.min(3.5, right.x + right.w - left.x), h = w / 6;
+        for (const side of [-1, 1]) upper.box(...L.dark, x + side * w * 0.36, 2.43, z, 0.035, L.height - 2.43, 0.035);
+        upper.box(...L.dark, x, 2.54 - h, z, w + 0.06, h + 0.04, 0.09);
+        const board = painter(upper, L, map, { x, y: z, w: 0, h: 0, turn: 0 });
+        board.panel('board', sign, 0, 2.56 - h, 0.05, w, h);
+      }
+      const keeper = map.spots.find(s => s.type === 'keeper');
+      if (L.keepers && keeper) pieces.keeper(painter(base, L, map, { ...keeper, w: 1, h: 1, turn: 0 }));
     }
     group.add(...[[base, 'base'], [upper, 'upper']].map(([B, name]) => { const g = bake(THREE, finish(B, name), light), things = lay(THREE, B.goods, light, quality); if (things.length) g.add(...things); return g; }), finish(cap, 'cap'));
 

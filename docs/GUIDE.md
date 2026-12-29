@@ -21,10 +21,10 @@ To reach your own copy from a phone on the same network, use the computer's addr
 | Place | 11 places | The layout rules |
 | Type | Depends on place and era, such as Blacksmith or Bank | Name, stock and furniture |
 | Size | Small, Medium, Large | Floor area, number of floors, and how many players fit |
-| Era | 10 eras | Building style, furniture, goods, lamps |
+| Era | 11 eras | Building style, furniture, goods, lamps |
 | Surface | Era's own, or 11 themes | What walls, floor and rock are made of |
 | Light | Era's own, or 16 kinds | Colour, strength and lamp fitting |
-| Art | Realistic, Comic, Cartoon (1980s cel), Toon (modern) | How it is drawn |
+| Art | Era's own, Realistic, Comic, Cartoon (1980s cel), Toon (modern) | How it is drawn |
 | Seed | Any whole number | Which interior you get |
 | Floor | One entry per floor | Buildings count up, dungeons and caves count down |
 | View | 3D, Map, Tactical | How you look at it |
@@ -66,6 +66,7 @@ The names under **Type**. Homes, sewers and caves have only one type.
 | American West | General Store, Blacksmith, Barber, Outfitter | Saloon | Boarding House | Bank |
 | Victorian | Shop, Grocery, Foundry, Tailor | Pub | Hotel | Town Hall, Bank |
 | 1950s | Grocery, General Store, Barber, Gas Station, Clothing Store | Diner | Motel | Office |
+| Main Street | [Bijou Theater, Hank's Hardware and more](#main-street) | Rita's Diner, Soda Pop, Bakery, Ice Cream | Starlite Motel | WFM Radio, Maple Falls Bank, Post Office, Daily News, Maple Falls High |
 | 1970s | Grocery, Pharmacy, Pawn Shop, Record Store, Gas Station, Clothing Store | Diner, Cocktail Bar | Motel | Office |
 | 1990s | Video Rental, Arcade, Mall, Grocery, Clothing Store | Coffee Shop, Diner | Hotel | Office |
 | Modern | Market, Grocery, Garage, Weapons Shop, Hardware Store, Gun Range, Clothing Store | Diner, Cocktail Bar | Hotel | Office, Bank |
@@ -79,12 +80,27 @@ The names under **Type**. Homes, sewers and caves have only one type.
 | American West | Reading Room | Assay Office | Jail | Abandoned Mine |
 | Victorian | Library, Athenaeum | Laboratory | Prison | Catacombs |
 | 1950s | Public Library | Atomic Laboratory | Prison | Fallout Shelter |
+| Main Street | Library | Atomic Laboratory | Police Station | Fallout Shelter |
 | 1970s | Public Library | Research Laboratory | Prison | Bunker |
 | 1990s | Public Library, School Library | Research Laboratory, Genetics Laboratory | Prison | Sealed Laboratory |
 | Modern | Public Library, University Library | Research Laboratory, University Laboratory | Prison | Bunker |
 | Future | Data Archive | Bio Laboratory | Security | Derelict Station |
 
 ![Shops](images/shops.jpg)
+
+## Main Street
+
+Pick **Main Street (1950s)** under **Era**. Leave **Art** on **Era's own** for the town's warm paper colours, dark outlines and film grain. The 3D preview puts a big-headed clerk behind the counter. Games can use the same spot for their own characters.
+
+Try these links with the [local server](../README.md#run-your-own-copy) running. Each starts at the front door with seed 1957.
+
+| [Rita's Diner](http://localhost:8091/?era=mainstreet&kind=restaurant&name=Rita%27s%20Diner&size=small&seed=1957&walk=1) | [Hank's Hardware](http://localhost:8091/?era=mainstreet&kind=shop&name=Hank%27s%20Hardware&size=small&seed=1957&walk=1) |
+|---|---|
+| ![Malted shakes and red stools at Rita's](images/mainstreet-diner.jpg) | ![Tools, paint tins and a green register at Hank's](images/mainstreet-hardware.jpg) |
+| [Bijou Theater](http://localhost:8091/?era=mainstreet&kind=shop&name=Bijou%20Theater&size=small&seed=1957&walk=1) | Take either door beside the popcorn counter to reach the auditorium. |
+| ![Velvet ropes and concessions at the Bijou](images/mainstreet-lobby.jpg) | ![Orbit X on the big screen](images/mainstreet-screen.jpg) |
+
+**Shop** also includes Pharmacy, General Store, Sal's Barbershop, Spin City Records, Gus's Gas, Pip's Garage, Florist, Clock Shop, Maple Books, Five & Dime, Gem Jewelers, Rosa's Trading Post, Town Arcade, Hi-Fi Repair, Skyview Drive-In, Wonder Wheel, Maple Lanes and Clothing Store. Outdoor attractions use shop interiors for their ticket or snack counters.
 
 ## Sizes
 
@@ -93,6 +109,7 @@ In squares, across and down. One square is about 1.2 m, half a town square. A st
 | Place | Small | Medium | Large |
 |---|---|---|---|
 | Shop | 10–13 x 10–12 | 17–22 x 14–18 | 30–40 x 24–31 |
+| Bijou Theater | 12 x 16–17 | 18–22 x 17–19 | 30–36 x 26–30 |
 | Gun Range | 10 x 15 | 16–18 x 22 | 26–30 x 32–38, two bays |
 | Restaurant | 12–14 x 13–14 | 18–23 x 16–20 | 30–38 x 24–30 |
 | Home | 10–12 x 9–11 | 13–17 x 12–15, 1–2 floors | 22–28 x 18–20, 2 floors |
@@ -131,6 +148,7 @@ Rooms are furnished for what they are and when they are. These are some of the p
 
 | Art | What it looks like |
 |---|---|
+| Era's own | Comic with warm ink and grain for Main Street, Realistic elsewhere |
 | Realistic | Photographed surfaces and real-looking lamp light |
 | Comic | Ink outlines, flat colours in two tones, and dots in the shadows |
 | Cartoon (1980s cel) | A Saturday morning cartoon: painted backgrounds, even brown-black outlines, purple shadows and a little film grain |
@@ -142,6 +160,7 @@ The town generator has eras that are already drawn. Their names work in links he
 
 | Town era | Opens |
 |---|---|
+| `mainstreet` | Main Street (1950s), with its own landmark names. You can override the default Comic style with `art` |
 | `comic` | 1970s, comic |
 | `comicmedieval` | Medieval, comic |
 | `comicjapan` | Feudal Japan, comic |
@@ -234,7 +253,7 @@ Every control works in the address, so a link opens an exact interior:
 |---|---|
 | `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave` |
 | `name` | A type from [the tables above](#eras-and-types) |
-| `era` | `medieval castle japan west victorian fifties seventies nineties modern future`, or a [town era](#art-styles) |
+| `era` | `medieval castle japan west victorian fifties mainstreet seventies nineties modern future`, or a [town era](#art-styles) |
 | `size` | `small medium large` |
 | `seed` | A whole number |
 | `level` | Floor, from 0 |
@@ -247,7 +266,7 @@ Every control works in the address, so a link opens an exact interior:
 | `players` | `1` to `16`: how many starts to show, up to what the size supports |
 | `walk` | `1` |
 
-A town era such as `era=cel` sets the art style as well, and wins over `art`.
+The aliases `comic`, `comicmedieval`, `comicjapan`, `comicfuture`, `cel` and `toon` set the art style and take precedence over `art`.
 
 ## Export
 
