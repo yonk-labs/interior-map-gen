@@ -1,0 +1,79 @@
+// A grid over the floor, in squares or hexes, with a coordinate in every cell.
+// Squares are numbered as the level is: "12,07" is tiles[7][12]. The numbering, the hexes and the labels are the town's (../houses).
+// Hexes are one square across, point up, in rows √3/2 apart; every other row sits half a hex to the right ("odd-r" offset
+// coordinates). A hex belongs to the square under its middle, so every open square has at least one.
+(() => {
+const node = typeof module !== 'undefined', t = node ? require('./houses/town.js').T : T, ROW = Math.sqrt(3) / 2, TOP = 1 / Math.sqrt(3); // rows apart, and the middle of the first one
+const middle = (shape, col, row) => shape === 'hex' ? [col + 0.5 + (row & 1) / 2, row * ROW + TOP] : [col + 0.5, row + 0.5];
+const label = (...cell) => cell.map(n => String(n).padStart(2, '0')).join();
+const open = (map, x, y) => (map.tiles[Math.floor(y)]?.[Math.floor(x)] ?? t.WALL) !== t.WALL;
+
+// Every cell that is not wall: { col, row, x, y }, with x, y its middle in squares.
+function cells(map, shape) {
+  const list = [];
+  for (let row = 0; middle(shape, 0, row)[1] < map.height; row++) for (let col = 0; col < map.width; col++) {
+    const [x, y] = middle(shape, col, row);
+    if (open(map, x, y)) list.push({ col, row, x, y });
+  }
+  return list;
+}
+
+// The cell at a point, or null in a wall.
+function cellAt(map, shape, px, py) {
+  let best = null, near = Infinity;
+  const guess = shape === 'hex' ? Math.round((py - TOP) / ROW) : Math.floor(py);
+  for (const row of shape === 'hex' ? [guess - 1, guess, guess + 1] : [guess]) {
+    const col = Math.round(px - middle(shape, 0, row)[0]), [x, y] = middle(shape, col, row), d = Math.hypot(x - px, y - py);
+    if (d < near) { near = d; best = { col, row, x, y }; }
+  }
+  return open(map, best.x, best.y) ? best : null;
+}
+
+// Outlines and digits share one picture, so the whole grid is a single mesh, and far-off numbers blur away instead of flickering.
+const SIZE = 512, HALF = 256, GLYPH = [46, 96], INK = '0123456789,';
+function picture(THREE, renderer) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE }), c = canvas.getContext('2d');
+  const twice = draw => { for (const [style, width] of [['rgba(0,0,0,.55)', 13], ['rgba(255,255,255,.85)', 6]]) { c.strokeStyle = style; c.lineWidth = width; draw(); } };
+  twice(() => c.strokeRect(6, 6, HALF - 12, HALF - 12));
+  twice(() => { c.beginPath(); for (const [x, y] of [[0.5, 0.03], [0.975, 0.262], [0.975, 0.738], [0.5, 0.97], [0.025, 0.738], [0.025, 0.262]]) c.lineTo(HALF + x * HALF, y * HALF); c.closePath(); c.stroke(); });
+  c.font = '700 66px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 9; c.strokeStyle = 'rgba(0,0,0,.8)'; c.fillStyle = '#fff';
+  [...INK].forEach((ch, i) => { const at = [(i + 0.5) * GLYPH[0], HALF + GLYPH[1] / 2]; c.strokeText(ch, ...at); c.fillText(ch, ...at); });
+  return Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: renderer.capabilities.getMaxAnisotropy() });
+}
+
+let material, mesh;
+// Shows the grid for the level on screen: 'square', 'hex', or nothing. Leaves the camera and the level alone.
+function grid(map, shape) {
+  const { THREE, scene, renderer, draw } = world;
+  if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh = null; }
+  if (shape) {
+    const place = [], uv = [], index = [];
+    const quad = (x, z, w, d, u, v, uw, vh) => { // x, z: its middle. u, v: its corner in the picture, in pixels
+      const n = place.length / 3;
+      for (const [i, j] of [[0, 0], [0, 1], [1, 1], [1, 0]]) { place.push(x + (i - 0.5) * w, 0.045, z + (j - 0.5) * d); uv.push((u + i * uw) / SIZE, 1 - (v + j * vh) / SIZE); }
+      index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    };
+    const tall = 0.25, wide = tall * GLYPH[0] / GLYPH[1];
+    for (const { col, row, x, y } of cells(map, shape)) {
+      quad(x, y, 1, shape === 'hex' ? 1 / ROW : 1, shape === 'hex' ? HALF : 0, 0, HALF, HALF);
+      const text = label(col, row);
+      [...text].forEach((ch, i) => quad(x + (i - (text.length - 1) / 2) * wide, y, wide, tall, INK.indexOf(ch) * GLYPH[0], HALF, ...GLYPH));
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(place, 3)); geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geometry.setIndex(index);
+    material ||= new THREE.MeshBasicMaterial({ map: picture(THREE, renderer), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    scene.add(mesh = Object.assign(new THREE.Mesh(geometry, material), { name: 'grid' }));
+  }
+  draw();
+}
+
+// Where a mouse event points on the floor of the 3D view, in squares.
+function pointed(e, el) {
+  const { THREE, camera } = world, r = el.getBoundingClientRect(), from = camera.position;
+  const ray = new THREE.Vector3((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, 0.5).unproject(camera).sub(from);
+  return ray.y < 0 ? [from.x - ray.x * from.y / ray.y, from.z - ray.z * from.y / ray.y] : null;
+}
+
+const api = { cells, cellAt, label, grid, pointed };
+if (node) module.exports = api; else Object.assign(window.indoors, api);
+})();

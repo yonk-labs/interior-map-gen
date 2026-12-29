@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Surface library</title>
+<style>
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: minmax(260px, 380px) 1fr; background: #1c1e1a; color: #ddd; font: 14px system-ui; }
+  aside { overflow-y: auto; padding: 12px; }
+  h1 { font-size: 16px; margin: 0 0 8px; } h2 { font-size: 13px; margin: 14px 0 6px; color: #aaa; font-weight: 600; }
+  a { color: #9fc4e8; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+  .grid button { padding: 4px; border: 2px solid transparent; border-radius: 6px; background: #262822; color: #ddd; font: 11px system-ui; cursor: pointer; }
+  .grid button:hover { background: #33362e; } .grid button[aria-pressed=true] { border-color: #e0b04a; }
+  .grid img { display: block; width: 100%; aspect-ratio: 1; border-radius: 4px; margin-bottom: 3px; }
+  main { display: flex; flex-direction: column; min-width: 0; }
+  nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 12px 8px 0; }
+  #view3d { flex: 1; position: relative; } #view3d canvas { position: absolute; }
+  @media (max-width: 700px) { body { grid-template-columns: 1fr; grid-template-rows: 45vh 1fr; } main { grid-row: 1; } nav { padding-left: 12px; } }
+</style>
+<aside><h1>Surface library</h1><a href="index.html">Interior generator</a><div id="list"></div></aside>
+<main>
+  <nav>
+    <label>Light <select id="light"></select></label>
+    <label>Floor <select id="ground"><option value="">Same as walls</option></select></label>
+    <span id="info" role="status"></span>
+  </nav>
+  <div id="view3d" aria-label="Sample room. Drag to turn, scroll to zoom."></div>
+</main>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+}}
+</script>
+<script src="houses/town.js"></script>
+<script src="houses/templates.js"></script>
+<script src="houses/scenery.js"></script>
+<script src="houses/civic.js"></script>
+<script src="houses/view3d.js"></script>
+<script src="interior.js"></script>
+<script src="looks.js"></script>
+<script src="pieces.js"></script>
+<script src="view.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let library, chosen = 'lavacrust', placed = false;
+for (const k in looks.LAMPS) $('light').add(new Option(looks.LAMPS[k].label, k));
+
+// A small room that shows the surface on walls, a floor, a pillar and a ball, through the same code the game rooms use.
+const W = 11, H = 9, put = (piece, x, y, turn = 0) => ({ piece, x, y, w: 1, h: 1, turn });
+const room = () => ({
+  seed: 1, era: 'castle', kind: 'dungeon', name: 'Sample', underground: false, width: W, height: H, rooms: [], exits: [],
+  tiles: Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => !x || !y || x === W - 1 || y === H - 1 || (x < 3 && y < 3) ? T.WALL : x === 7 && y === 3 ? T.TREE : T.FLOOR)),
+  props: [put('pillar', 7, 3), put('sample', 4, 4), put('sconce', 5, 1), put('sconce', 1, 5, 1), put('sconce', 9, 5, 3), put('lamp', 5, 5)],
+});
+indoors.PIECES.sample = [1, 1, 'low'];
+pieces.DRAW.sample = q => { q.box(...q.L.wall, 0, 0, 0, 0.8, 0.5, 0.8); q.shape(...q.L.wall, q.geo.sphere, 0, 1, 0, 1, 1, 1); };
+
+async function render() {
+  const S = library[chosen], lamps = looks.LAMPS[$('light').value], floor = $('ground').value || chosen, white = '#ffffff';
+  document.querySelectorAll('.grid button').forEach(b => b.setAttribute('aria-pressed', b.dataset.name === chosen));
+  $('info').textContent = `${S[1]} · “${chosen}” · repeats every ${S[3]} squares · ${S[2]} from ambientCG, CC0`;
+  history.replaceState(null, '', `?surface=${chosen}&light=${$('light').value}${$('ground').value ? '&floor=' + $('ground').value : ''}`);
+  try {
+    await indoors.show($('view3d'), room(), { second: null, flame: null, sky: null, ambient: 0.3, ...lamps, height: 3, vault: 0, trim: null, dado: null, beams: false, wall: [chosen, white], floor: [floor, white], ceil: [chosen, white] });
+    if (!placed) { // set once, so changing surface or light never moves the camera
+      placed = true;
+      const { camera, controls } = world;
+      camera.near = 0.1; camera.fov = 60; camera.updateProjectionMatrix();
+      camera.position.set(8.6, 1.7, 7.4); controls.target.set(4.6, 1.1, 3.6); controls.maxPolarAngle = 1.75; controls.update();
+    }
+    indoors.stage({ x: -9, z: -9 }); // from inside, ceiling on
+  } catch (e) { console.error(e); $('info').textContent = '3D failed to load (needs the local server, plus internet for three.js): ' + (e.message || e.type); }
+}
+(async () => {
+  library = await (await fetch('library/library.json')).json();
+  const asked = new URLSearchParams(location.search), groups = {};
+  for (const k in library) { (groups[library[k][0]] ||= []).push(k); $('ground').add(new Option(library[k][1], k)); }
+  for (const g in groups) {
+    const h = document.createElement('h2'), grid = Object.assign(document.createElement('div'), { className: 'grid' });
+    h.textContent = g;
+    for (const k of groups[g]) {
+      const b = document.createElement('button'), img = Object.assign(new Image(), { src: `library/${k}/ball.jpg`, alt: '', loading: 'lazy' });
+      b.dataset.name = k; b.append(img, library[k][1]); b.onclick = () => { chosen = k; render(); };
+      grid.append(b);
+    }
+    $('list').append(h, grid);
+  }
+  if (library[asked.get('surface')]) chosen = asked.get('surface');
+  if (looks.LAMPS[asked.get('light')]) $('light').value = asked.get('light');
+  if (library[asked.get('floor')]) $('ground').value = asked.get('floor');
+  $('light').onchange = $('ground').onchange = render;
+  render();
+})();
+</script>
+</html>

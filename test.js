@@ -1,0 +1,154 @@
+// node test.js [seeds per kind, era and size, default 50] [one kind] [one size] [one era].
+// Without a kind, everything runs, split over several processes.
+const assert = require('assert');
+const { interior, litFrom, PIECES, KINDS, ERAS, SIZES, NAMES, DIRS } = require('./public/interior.js');
+const { T, WALKABLE, lineOfSight } = require('./public/houses/town.js');
+
+const SEEDS = +process.argv[2] || 50, only = process.argv[3], sizes = process.argv[4] ? [process.argv[4]] : SIZES, eras = process.argv[5] ? [process.argv[5]] : ERAS, stats = {};
+const line = (kind, s) => console.log(`${kind.padEnd(17)} ${String(s.maps).padStart(5)} maps · ${(s.props / s.maps).toFixed(0)} pieces · ${(s.open / s.maps).toFixed(0)} open squares · retries mean ${(s.tries / s.maps).toFixed(2)}, worst ${s.worst}`);
+if (!only) {
+  let busy = 0;
+  const { spawn } = require('child_process'), queue = [['general'], ...[...SIZES].reverse().flatMap(s => [...KINDS].reverse().flatMap(k => ERAS.map(e => [k, s, e])))]; // the slow ones first
+  const show = () => { for (const [kind, s] of Object.entries(stats).sort()) line(kind, s); };
+  const next = () => {
+    const job = queue.shift();
+    if (job) busy++, spawn(process.execPath, [__filename, SEEDS, ...job], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'] }).on('message', from => {
+      for (const k in from) { const s = stats[k] ||= { maps: 0, tries: 0, worst: 0, props: 0, open: 0 }; for (const n in s) s[n] = n === 'worst' ? Math.max(s[n], from[k][n]) : s[n] + from[k][n]; }
+    }).on('close', code => { process.exitCode ||= code; if (!--busy && !queue.length) show(); next(); });
+  };
+  for (let n = Math.min(10, Math.max(1, require('os').cpus().length >> 1)); n > 0; n--) next();
+  return;
+}
+let made = 0;
+for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for (const era of eras) for (let seed = 0; seed < SEEDS; seed++)
+  for (let level = 0, levels = 1; level < levels; level++) {
+    const map = interior({ kind, size, era, seed, level }), { tiles, width: W, height: H, start, exits, props, spots, spawns } = map;
+    const id = `${kind}/${size}/${era}/${seed}/${level}`;
+    assert.deepStrictEqual([map.kind, map.size, map.era], [kind, size, era], `${id}: not what was asked for`);
+    levels = map.levels;
+    // No room is left bare.
+    for (const r of map.rooms) if (r.w * r.h >= 12 && !['corridor', 'hallway', 'landing', 'stairwell', 'stair hall', 'tunnel', 'channel', 'entrance'].includes(r.type))
+      assert(props.some(q => ['low', 'tall'].includes(PIECES[q.piece][2]) && q.x >= r.x && q.x < r.x + r.w && q.y >= r.y && q.y < r.y + r.h), `${id}: nothing in the ${r.type}`);
+    made++;
+    // Every open square, stair and way out can be walked to, without having to cross a stair.
+    const ends = new Set(exits.map(e => e.y * W + e.x)), seen = new Set([start.y * W + start.x]), todo = [...seen];
+    while (todo.length) {
+      const n = todo.pop(), x = n % W, y = (n - x) / W;
+      if (ends.has(n)) continue;
+      for (const [i, j] of DIRS) {
+        const m = (y + j) * W + x + i;
+        if (WALKABLE.has(tiles[y + j]?.[x + i]) && !seen.has(m)) { seen.add(m); todo.push(m); }
+      }
+    }
+    tiles.forEach((row, y) => row.forEach((t, x) => { if (WALKABLE.has(t)) assert(seen.has(y * W + x), `${id}: cut off at ${x},${y}`); }));
+    // The edge is closed apart from the way out.
+    for (let x = 0; x < W; x++) for (const y of [0, H - 1]) assert(tiles[y][x] === T.WALL || ends.has(y * W + x), `${id}: open edge`);
+    for (let y = 0; y < H; y++) for (const x of [0, W - 1]) assert(tiles[y][x] === T.WALL || ends.has(y * W + x), `${id}: open edge`);
+    // Solid pieces never overlap, and the map agrees with the furniture.
+    const taken = new Set();
+    for (const q of props) {
+      assert(PIECES[q.piece], `${id}: unknown piece ${q.piece}`);
+      const kindOf = PIECES[q.piece][2];
+      if (kindOf !== 'low' && kindOf !== 'tall') continue;
+      for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) {
+        assert(!taken.has(y * W + x), `${id}: ${q.piece} overlaps at ${x},${y}`);
+        taken.add(y * W + x);
+        assert.strictEqual(tiles[y][x], kindOf === 'low' ? T.COVER : T.TREE, `${id}: ${q.piece} on the wrong tile`);
+      }
+    }
+    // You arrive with something to look at, and both sides have somewhere to stand.
+    for (const { stand } of exits) for (let n = 1; n <= 4; n++) assert(![T.WALL, T.TREE, T.DOOR].includes(tiles[stand.y + DIRS[stand.turn][1] * n][stand.x + DIRS[stand.turn][0] * n]), `${id}: blocked view`);
+    for (const side of ['A', 'B']) { assert.strictEqual(spawns[side].length, 4, `${id}: spawn ${side}`); for (const [x, y] of spawns[side]) assert(seen.has(y * W + x), `${id}: bad spawn`); }
+    for (const s of spots) assert(tiles[s.y][s.x] !== T.WALL, `${id}: ${s.type} in a wall`);
+    assert(exits.some(e => e.to === (level ? level - 1 : 'out')), `${id}: no way back`);
+    if (level < levels - 1) assert(exits.some(e => e.to === level + 1), `${id}: no way on`);
+    const lamps = props.filter(q => ['lamp', 'sconce', 'campfire'].includes(q.piece));
+    let dark = 0, open = 0;
+    tiles.forEach((row, y) => row.forEach((v, x) => { if (v === T.FLOOR) { open++; if (!lamps.some(l => Math.hypot(l.x - x, l.y - y) < 8 && litFrom(tiles, l.x, l.y, x, y))) dark++; } }));
+    assert(lamps.length && dark / open < 0.03, `${id}: ${dark} of ${open} squares see no lamp`);
+    const [a, b] = [spawns.A[0], spawns.B[0]];
+    assert.strictEqual(lineOfSight(map, ...a, ...b), lineOfSight(map, ...b, ...a), `${id}: sight not mutual`);
+    if (seed < 3) assert.deepStrictEqual(map, interior({ kind, size, era, seed, level }), `${id}: not repeatable`);
+    const s = stats[`${kind} ${size}`] ||= { maps: 0, tries: 0, worst: 0, props: 0, open: 0 };
+    s.maps++; s.tries += map.attempt; s.worst = Math.max(s.worst, map.attempt); s.props += props.length; s.open += seen.size;
+  }
+if (process.send) process.send(stats); else for (const [kind, s] of Object.entries(stats)) line(kind, s);
+
+// Stairs in buildings line up with the floor above.
+for (const kind of ['home', 'hotel', 'office'].filter(k => k === only)) for (let seed = 0; seed < SEEDS; seed++) {
+  const size = SIZES[seed % 3], ground = interior({ kind, size, era: 'modern', seed });
+  for (let level = 0; level + 1 < ground.levels; level++) {
+    const up = interior({ kind, size, era: 'modern', seed, level }).exits.find(e => e.to === level + 1), down = interior({ kind, size, era: 'modern', seed, level: level + 1 }).exits.find(e => e.to === level);
+    assert.deepStrictEqual([up.x, up.y], [down.x, down.y], `${kind}/${seed}/${level}: stairs do not line up`);
+  }
+}
+if (only !== 'general') return;
+// Nothing asked for: the seed picks, and picks widely. Nonsense is ignored rather than crashing.
+const mix = new Set(Array.from({ length: 400 }, (_, seed) => { const m = interior({ seed }); return m.kind + m.era; }));
+assert(mix.size > 70, `random picks only ${mix.size} of 81`);
+interior({ kind: 'spaceship', era: 'disco', seed: 'abc', level: 99 });
+interior({ seed: -5 });
+// Sizes mean something: every large one is bigger than every medium one, and so on. Dungeons are at least the size of a town map.
+for (const kind of KINDS) {
+  const spans = SIZES.map(size => Array.from({ length: 30 }, (_, seed) => { const m = interior({ kind, size, seed }); return m.width * m.height; }));
+  for (let n = 1; n < 3; n++) assert(Math.min(...spans[n]) > Math.max(...spans[n - 1]) * 1.2, `${kind}: ${SIZES[n]} is no bigger than ${SIZES[n - 1]}`);
+  if (kind === 'dungeon') assert(Math.min(...spans[0]) >= 3500, 'a small dungeon is smaller than a town');
+}
+// A gun range: every booth has a target in front of it, in the same lane, and a way round to change it.
+for (const size of SIZES) for (let seed = 0; seed < 40; seed++) {
+  const { props, tiles } = interior({ kind: 'shop', name: 'Gun Range', size, seed }), lanes = props.filter(q => q.piece === 'lane');
+  for (const l of lanes) assert(props.some(q => q.piece === 'target' && q.x === l.x && q.y < l.y - 1), `gun range ${size} ${seed}: no target in lane ${l.x}`);
+  assert(tiles[lanes[0].y].some(v => v === T.FLOOR), `gun range ${size} ${seed}: no way past the booths`);
+}
+// The grid: square numbers are the level's own; hexes cover every open square and join up wherever squares do.
+const { cells, cellAt } = require('./public/grid.js');
+for (const kind of KINDS) for (const size of ['small', 'medium']) {
+  const map = interior({ kind, size, seed: 3 }), squares = cells(map, 'square'), hexes = cells(map, 'hex'), id = c => `${c.col},${c.row}`, walk = c => WALKABLE.has(map.tiles[Math.floor(c.y)][Math.floor(c.x)]);
+  assert(squares.every(c => map.tiles[c.row][c.col] !== T.WALL) && squares.length === map.tiles.flat().filter(v => v !== T.WALL).length, `${kind}: squares do not match the tiles`);
+  assert.strictEqual(new Set(hexes.map(c => `${Math.floor(c.x)},${Math.floor(c.y)}`)).size, squares.length, `${kind}: a square with no hex`);
+  for (const [shape, list] of [['square', squares], ['hex', hexes]]) for (const c of list) for (const [i, j] of [[0, 0], [0.3, 0.2], [-0.3, -0.2], [0, 0.45], [0.45, 0]]) assert.strictEqual(id(cellAt({ ...map, tiles: map.tiles.map(r => r.map(() => T.FLOOR)) }, shape, c.x + i, c.y + j)), id(c), `${kind}: ${shape} ${id(c)} is not found at its own middle`);
+  const free = new Map(hexes.filter(walk).map(c => [id(c), c])), found = [free.values().next().value], seen = new Set(found.map(id));
+  for (const c of found) for (const [i, j] of [[1, 0], [-1, 0], ...[-1, 1].flatMap(r => [[c.row & 1 ? 0 : -1, r], [c.row & 1 ? 1 : 0, r]])]) { const n = free.get(`${c.col + i},${c.row + j}`); if (n && !seen.has(id(n))) { seen.add(id(n)); found.push(n); } }
+  assert.strictEqual(seen.size, free.size, `${kind}: hexes nobody can walk to`);
+}
+// Asking for a type gets that type, in an era that has it.
+for (const kind in NAMES) for (const era in NAMES[kind]) for (const name of NAMES[kind][era]) {
+  const m = interior({ kind, name, size: 'small', seed: 5 });
+  assert(m.name === name && NAMES[kind][m.era].includes(name), `${name} came out as ${m.name} in ${m.era}`);
+}
+console.log(`general    ${mix.size} of 81 kind and era pairs in 400 random seeds`);
+
+// (A stove counts as low: only its thin chimney goes higher.)
+// Every piece can be drawn in every look, stays on its own squares, and names only surfaces that exist.
+const { DRAW } = require('./public/pieces.js'), { look, SURFACES, LAMPS } = require('./public/looks.js');
+const library = require('./public/library/library.json'), town = require('fs').readdirSync(__dirname + '/public/textures').join(' ');
+const missing = new Set(), use = (id, [m, tint]) => {
+  assert(/^#[0-9a-f]{3,6}$/i.test(tint), `${id}: bad tint ${m} ${tint}`);
+  if (!library[m] && !['glow', 'fire', 'paint', 'leaf', 'checker', 'glass'].includes(m) && !town.includes(m)) missing.add(m);
+};
+assert.deepStrictEqual(Object.keys(DRAW).sort(), Object.keys(PIECES).sort(), 'every piece has a drawing');
+const looksTried = [...['shop', 'prison', 'dungeon', 'sewer', 'cave'].flatMap(k => ERAS.map(e => [k, e, {}])),
+  ...Object.keys(SURFACES).flatMap(surface => [['shop', 'modern', { surface }], ['cave', 'castle', { surface }]]), ...NAMES.shop.modern.map(name => ['shop', 'modern', { name }]), ...Object.keys(LAMPS).map(light => ['dungeon', 'castle', { light }])];
+for (const [kind, era, pick] of looksTried) {
+  const L = look(kind, era, pick), of = `${kind}/${era}/${pick.surface || pick.light || ''}`;
+  for (const part of ['wall', 'floor', 'ceil', 'trim', 'dado', 'dark']) if (L[part]) use(`${of} ${part}`, L[part]);
+  for (const piece in DRAW) {
+    const [w, d, type] = PIECES[piece], id = `${piece} in ${of}`, solid = type === 'low' || type === 'tall';
+    let n = 7;
+    const point = (x, y, z) => {
+      assert([x, y, z].every(Number.isFinite), `${id}: not a number`);
+      if (solid) assert(Math.abs(x) < w / 2 + 0.1 && Math.abs(z) < d / 2 + 0.1 && !(type === 'low' && y > 1.45 && piece !== 'stove'), `${id}: sticks out at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`);
+    };
+    DRAW[piece]({
+      L, era, glow: L.light, name: pick.name || 'Sample', level: { kind, underground: kind !== 'shop' && kind !== 'prison' }, r: () => (n = n * 16807 % 2147483647) / 2147483647,
+      geo: new Proxy({}, { get: (_, k) => k }),
+      box: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },
+      shape: (m, t, g, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b / 2, z + c / 2); },
+      tube: (m, t, a, b) => { use(id, [m, t]); point(...a); point(...b); }, spike: (m, t, a, b) => { use(id, [m, t]); point(...a); point(...b); },
+      leaf: (t, a, b) => { use(id, ['leaf', t]); point(...a); point(...b); },
+    });
+  }
+}
+assert.deepStrictEqual([...missing], [], 'surfaces that do not exist');
+for (const name in library) for (const f of ['color.jpg', 'normal.jpg', 'orm.jpg', 'ball.jpg', ...(library[name][4]?.glow ? ['glow.jpg'] : [])]) assert(require('fs').existsSync(`${__dirname}/public/library/${name}/${f}`), `${name}: no ${f}`);
+console.log(`looks      ${Object.keys(DRAW).length} pieces drawn in ${looksTried.length} looks · ${Object.keys(library).length} surfaces complete`);

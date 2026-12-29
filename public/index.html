@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Interior generator</title>
+<style>
+  body { margin: 0; padding: 12px; box-sizing: border-box; min-height: 100vh; display: flex; flex-direction: column; background: #1c1e1a; color: #ddd; font: 14px system-ui; }
+  nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
+  canvas { display: block; max-width: 100%; }
+  #map { align-self: flex-start; }
+  #view3d { flex: 1; min-height: 320px; position: relative; }
+  #view3d canvas { position: absolute; max-width: none; }
+  input[type=number] { width: 90px; }
+  #info b { color: #fff; }
+  a { color: #9fc4e8; }
+  [hidden] { display: none !important; }
+</style>
+<nav>
+  <label>Place <select id="kind"></select></label>
+  <label id="nameBox">Type <select id="name"></select></label>
+  <label>Size <select id="size"></select></label>
+  <label>Era <select id="era"></select></label>
+  <label>Surface <select id="surface"></select></label>
+  <label>Light <select id="light"></select></label>
+  <label>Seed <input id="seed" type="number" min="0" value="7"></label>
+  <button id="next">New interior</button>
+  <label id="floorBox">Floor <select id="floor"></select></label>
+  <label>View <select id="view"><option value="3d">3D</option><option value="map">Map</option><option value="tactical">Tactical</option></select></label>
+  <label>Grid <select id="grid"><option value="">Off</option><option value="square">Squares</option><option value="hex">Hexes</option></select></label>
+  <label id="walkBox"><input id="walk" type="checkbox"> Walk</label>
+  <button id="save">Export JSON</button>
+  <a href="library.html">Surface library</a>
+  <span id="info" role="status"></span>
+  <span id="cell"></span>
+</nav>
+<canvas id="map" aria-label="Top-down interior map" hidden></canvas>
+<div id="view3d" aria-label="3D interior. Drag to orbit, right-drag to pan, scroll to zoom."></div>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+}}
+</script>
+<script src="houses/town.js"></script>
+<script src="houses/templates.js"></script>
+<script src="houses/scenery.js"></script>
+<script src="houses/civic.js"></script>
+<script src="houses/view3d.js"></script>
+<script src="interior.js"></script>
+<script src="looks.js"></script>
+<script src="grid.js"></script>
+<script src="pieces.js"></script>
+<script src="view.js"></script>
+<script src="walk.js"></script>
+<script>
+const $ = id => document.getElementById(id), S = 18, ctx = $('map').getContext('2d');
+const NAMES = { home: 'Home', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', nineties: '1990s' }, title = v => NAMES[v] || v[0].toUpperCase() + v.slice(1);
+let level, hover = null, built, cameFrom;
+
+for (const [el, list] of [[$('kind'), indoors.KINDS], [$('size'), indoors.SIZES], [$('era'), indoors.ERAS]]) {
+  el.add(new Option('Random', ''));
+  list.forEach(v => el.add(new Option(title(v), v)));
+}
+
+// What kind of shop, restaurant and so on: the names that exist for this place, in this era if one is chosen.
+function types() {
+  const names = indoors.NAMES[$('kind').value] || {}, was = $('name').value;
+  const list = [...new Set($('era').value ? names[$('era').value] || [] : Object.values(names).flat())].sort();
+  $('name').replaceChildren(new Option('Any', ''), ...list.map(v => new Option(v, v)));
+  $('name').value = list.includes(was) ? was : '';
+  $('nameBox').hidden = !list.length;
+}
+
+for (const [el, list] of [[$('surface'), looks.SURFACES], [$('light'), looks.LAMPS]]) {
+  el.add(new Option("Era's own", ''));
+  for (const k in list) el.add(new Option(list[k].label, k));
+}
+
+// The map uses the era's own wood, floor, wall and cloth colours.
+function draw2d() {
+  const L = looks.look(level.kind, level.era, level), map = $('map'), side = 'rgba(0,0,0,.35)';
+  map.width = level.width * S; map.height = level.height * S;
+  const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
+  const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); };
+  const ground = L.floor[1], colors = { [T.WALL]: '#141518', [T.FLOOR]: ground, [T.COVER]: ground, [T.TREE]: ground, [T.DOOR]: '#e0b04a', [T.FENCE]: '#7c868c', [T.WATER]: L.water || '#3c6470', [T.BRIDGE]: L.wood[1] };
+  level.tiles.forEach((row, y) => row.forEach((v, x) => tile(x, y, colors[v])));
+  ctx.strokeStyle = 'rgba(0,0,0,.08)';
+  for (let x = 0; x < level.width; x++) for (let y = 0; y < level.height; y++) ctx.strokeRect(x * S + .5, y * S + .5, S, S);
+  const fills = { low: L.wood[1], tall: L.dark[1], flat: L.rug[0], stairs: '#e8e0cc' };
+  for (const p of [...level.props].sort((a, b) => (indoors.PIECES[b.piece][2] === 'flat') - (indoors.PIECES[a.piece][2] === 'flat'))) {
+    const type = indoors.PIECES[p.piece][2];
+    if (!fills[type]) { if (type === 'wall' && p.piece === 'sconce') dot(p.x, p.y, .16, L.light); continue; }
+    const pad = type === 'flat' ? 1 : 2, x = p.x * S + pad, y = p.y * S + pad, w = p.w * S - pad * 2, h = p.h * S - pad * 2;
+    ctx.globalAlpha = type === 'flat' ? .45 : 1;
+    ctx.fillStyle = fills[type]; ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = 1;
+    if (type === 'flat') continue;
+    ctx.strokeStyle = side; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
+    ctx.fillStyle = side; // the dark edge is the back
+    if (type !== 'stairs') ctx.fillRect(...[[x, y, w, 3], [x, y, 3, h], [x, y + h - 3, w, 3], [x + w - 3, y, 3, h]][p.turn]);
+    else for (let n = 1; n < 5; n++) p.h > p.w ? ctx.fillRect(x, y + n * h / 5, w, 1) : ctx.fillRect(x + n * w / 5, y, 1, h);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if ($('grid').value) grid2d(map);
+  const label = (text, x, y, back = '#f4ead2') => { ctx.font = 'bold 11px system-ui'; const w = ctx.measureText(text).width + 8; x = Math.max(w / 2, Math.min(map.width - w / 2, x)); ctx.fillStyle = back; ctx.fillRect(x - w / 2, y - 8, w, 15); ctx.fillStyle = '#111'; ctx.fillText(text, x, y); };
+  if ($('view').value === 'map') for (const r of level.rooms) if (r.type !== 'corridor') label(title(r.type), (r.x + r.w / 2) * S, (r.y + r.h / 2) * S);
+  for (const e of level.exits) label(e.to === 'out' ? 'Way out' : e.up ? 'Up' : 'Down', (e.x + .5) * S, (e.y + .5) * S, '#9fe0a0');
+  if ($('view').value !== 'tactical') return;
+
+  if (hover) {
+    const [hx, hy] = hover;
+    for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++)
+      if (Math.hypot(x - hx, y - hy) > 14 || !lineOfSight(level, hx, hy, x, y)) tile(x, y, 'rgba(0,0,0,.6)');
+    dot(hx, hy, .5, '#fff');
+  }
+  for (const [team, color] of [['A', '#3aa0ff'], ['B', '#ff4d4d']]) for (const [x, y] of level.spawns[team]) {
+    dot(x, y, .5, color);
+    ctx.fillStyle = '#000'; ctx.fillText(team, (x + .5) * S, (y + .5) * S);
+  }
+}
+
+// The same grid on the flat map: outlines, and numbers along the outer walls.
+function grid2d(map) {
+  const hex = $('grid').value === 'hex', cells = indoors.cells(level, $('grid').value), tall = 1 / Math.sqrt(3), k = Math.max(1, map.width / 1200), every = level.width > 60 ? 10 : 5;
+  ctx.beginPath();
+  for (const { x, y } of cells) {
+    if (!hex) { ctx.rect((x - .5) * S, (y - .5) * S, S, S); continue; }
+    [[0, -tall], [.5, -tall / 2], [.5, tall / 2], [0, tall], [-.5, tall / 2], [-.5, -tall / 2]].forEach(([i, j], n) => ctx[n ? 'lineTo' : 'moveTo']((x + i) * S, (y + j) * S));
+    ctx.closePath();
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2.5 * k; ctx.stroke(); ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = k; ctx.stroke();
+  ctx.font = `bold ${10 * k}px system-ui`; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3 * k;
+  const number = (n, x, y) => { ctx.strokeText(n, x, y); ctx.fillText(n, x, y); };
+  for (const col of new Set(cells.map(c => c.col))) if (col % every === 0) number(col, (col + .5) * S, 6 * k);
+  for (const { row, y } of new Map(cells.map(c => [c.row, c])).values()) if (row % every === 0) number(row, 9 * k, y * S);
+  ctx.lineWidth = 1;
+}
+
+// Names the cell under the mouse while the grid is on.
+function point(at) {
+  const shape = $('grid').value, c = shape && at && indoors.cellAt(level, shape, ...at);
+  $('cell').textContent = c ? `${title(shape)} ${indoors.label(c.col, c.row)}` : '';
+}
+
+const hint = 'WASD or arrows to move · drag to look · Shift to run · stairs change floor · Esc to leave';
+async function render() {
+  const is3d = $('view').value === '3d', what = document.createElement('b');
+  $('map').hidden = is3d; $('view3d').hidden = !is3d; $('walkBox').hidden = !is3d;
+  what.textContent = level.name;
+  const say = text => $('info').replaceChildren(what, ` · ${title(level.kind)}, ${level.size}, ${title(level.era)} · ${text}`);
+  say($('view').value === 'tactical' ? 'hover to see line of sight' : `${level.width}×${level.height}`);
+  if (!is3d) return draw2d();
+  try {
+    const wanted = level;
+    if (built !== wanted) { await indoors.show($('view3d'), wanted); if (level !== wanted) return; built = wanted; }
+    indoors.walk(level, $('walk').checked, $('view3d'), cameFrom, { leave() { $('walk').checked = false; render(); }, floor(to) { cameFrom = level.level; $('floor').value = to; build(); } });
+    indoors.grid(level, $('grid').value);
+    if ($('walk').checked) say(hint);
+  } catch (e) {
+    console.error(e);
+    $('info').textContent = '3D failed to load (needs the local server, plus internet for three.js): ' + (e.message || e.type);
+  }
+}
+function build() {
+  level = indoors.interior({ kind: $('kind').value, size: $('size').value, name: $('name').value, era: $('era').value, seed: +$('seed').value, level: +$('floor').value || 0 });
+  Object.assign(level, { surface: $('surface').value, light: $('light').value }); // how it is dressed; the layout stays the same
+  // Buildings count up from the ground floor, dungeons and caves count down.
+  $('floor').replaceChildren(...Array.from({ length: level.levels }, (_, n) => new Option(level.underground ? `Level ${n + 1}` : n ? `Floor ${n + 1}` : 'Ground', n)));
+  $('floor').value = level.level;
+  $('floorBox').hidden = level.levels < 2;
+  hover = null;
+  render();
+}
+const fresh = () => { cameFrom = undefined; $('floor').value = 0; build(); };
+$('kind').onchange = $('era').onchange = () => { types(); fresh(); };
+$('name').onchange = $('size').onchange = $('seed').onchange = fresh;
+$('surface').onchange = $('light').onchange = () => { cameFrom = indoors.where?.() ? 'here' : undefined; build(); };
+$('floor').onchange = () => { cameFrom = undefined; build(); };
+$('view').onchange = render;
+$('grid').onchange = () => { $('grid').blur(); point(null); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.grid(level, $('grid').value); };
+$('view3d').onpointermove = e => { if ($('grid').value && built === level) point($('walk').checked ? null : indoors.pointed(e, $('view3d'))); };
+$('map').onmouseleave = $('view3d').onpointerleave = () => point(null);
+$('walk').onchange = () => { $('walk').blur(); render(); };
+$('next').onclick = () => { $('seed').value = Math.floor(Math.random() * 1e6); $('next').blur(); fresh(); };
+$('map').onmousemove = e => {
+  const r = $('map').getBoundingClientRect(), px = (e.clientX - r.left) / r.width * level.width, py = (e.clientY - r.top) / r.height * level.height, x = Math.floor(px), y = Math.floor(py);
+  point([px, py]);
+  if ($('view').value !== 'tactical') return;
+  const at = WALKABLE.has(level.tiles[y]?.[x]) ? [x, y] : null;
+  if (String(at) === String(hover)) return; // same square: nothing to redraw
+  hover = at;
+  draw2d();
+};
+$('save').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...level, tileNames: Object.keys(T) })], { type: 'application/json' }));
+  a.download = `interior-${level.kind}-${level.size}-${level.era}-${level.seed}-${level.level}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+// ?kind=shop&name=Blacksmith&size=small or ?kind=cave&era=west&seed=3&level=1&surface=lava&light=torch&view=3d&walk=1&grid=hex opens a specific interior.
+const asked = new URLSearchParams(location.search);
+for (const k of ['kind', 'era', 'size', 'seed', 'surface', 'light', 'view', 'grid']) if (asked.has(k)) $(k).value = asked.get(k);
+types();
+if (asked.has('name')) $('name').value = asked.get('name');
+if (!$('view').value) $('view').value = '3d';
+$('walk').checked = asked.get('walk') === '1';
+if (asked.has('level')) $('floor').add(new Option(asked.get('level'), asked.get('level')));
+build();
+</script>
+</html>

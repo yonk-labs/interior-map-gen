@@ -1,0 +1,149 @@
+"""Plays the generator in a real browser, with real key presses: python3 tools/playtest.py [http://127.0.0.1:8091/]
+Needs `python3 -m http.server 8091 --directory public` and the Python playwright package.
+Uses the graphics card; without one the walks run out of time, because a slow frame also means a slow step."""
+import asyncio, sys
+from playwright.async_api import async_playwright
+
+URL = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8091/'
+READY = "document.getElementById('info').textContent.includes('failed') || (built === level && !!level)"
+# Steers with the same keys a player holds: finds a way over the squares, turns with the arrows, walks with W.
+WALK = """async ([gx, gy, seconds = 40]) => {
+  const key = (type, k) => dispatchEvent(new KeyboardEvent(type, { key: k })), held = new Set();
+  const hold = (k, on) => { if (on !== held.has(k)) { key(on ? 'keydown' : 'keyup', k); on ? held.add(k) : held.delete(k); } };
+  const here = level, W = level.width, stairs = new Set(level.exits.map(e => e.y * W + e.x)), goal = gy * W + gx, from = new Map([[goal, -1]]), far = new Map([[goal, 0]]), todo = [goal];
+  for (const n of todo) for (const [i, j] of indoors.DIRS) { const x = n % W + i, y = Math.floor(n / W) + j, m = y * W + x; if (WALKABLE.has(level.tiles[y]?.[x]) && !stairs.has(m) && !from.has(m)) { from.set(m, n); far.set(m, far.get(n) + 1); todo.push(m); } }
+  const end = performance.now() + seconds * 1000, begun = performance.now(); let steps = 0, inWall = 0, at = -1, since = begun, stall = 0, first, left;
+  while (performance.now() < end) {
+    if (level !== here) break;
+    const p = indoors.where(), x = Math.floor(p.x), y = Math.floor(p.z), n = y * W + x;
+    if (!WALKABLE.has(level.tiles[y]?.[x])) inWall++;
+    if (n !== at) { at = n; since = performance.now(); left = far.get(n); first ??= left; } else stall = Math.max(stall, performance.now() - since);
+    if (n === goal) break;
+    let next = from.get(n); if (next === undefined) return { lost: [p.x, p.z] };
+    const tx = next % W + 0.5 - p.x, tz = Math.floor(next / W) + 0.5 - p.z;
+    let turn = Math.atan2(tx, tz) - p.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    hold('ArrowLeft', turn > 0.12); hold('ArrowRight', turn < -0.12); hold('w', Math.abs(turn) < 0.45); hold('Shift', Math.abs(turn) < 0.2);
+    steps++; await new Promise(requestAnimationFrame);
+  }
+  for (const k of [...held]) hold(k, false);
+  return { floor: level.level, changed: level !== here, fps: Math.round(steps / (performance.now() - begun) * 1000), inWall, walked: first - left, left, stall: Math.round(stall), reached: Math.floor(indoors.where().x) === gx && Math.floor(indoors.where().z) === gy };
+}"""
+
+async def main():
+    problems, done = [], []
+    async with async_playwright() as p:
+        turns = asyncio.Semaphore(5)
+        async def taking_turns(job):
+            async with turns: await job
+
+        async def page():
+            browser = await p.chromium.launch(args=['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'])
+            tab = await browser.new_page(viewport={'width': 700, 'height': 460})
+            tab.on('console', lambda m: problems.append(m.text[:200]) if m.type == 'error' else None)
+            tab.on('pageerror', lambda e: problems.append(str(e)[:200]))
+            return browser, tab
+        def check(ok, what):
+            (done if ok else problems).append(what)
+
+        # Take every staircase there and back.
+        async def stairs(kind, size, era, seed):
+            browser, tab = await page()
+            await tab.goto(f'{URL}?kind={kind}&size={size}&era={era}&seed={seed}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
+            exits = await tab.evaluate("level.exits.filter(e => e.to !== 'out').map(e => [e.x, e.y])")
+            check(len(exits) > 0, f'{size} {kind}: has stairs')
+            for way in ('leave', 'return'):
+                to = await tab.evaluate("(back) => { const e = level.exits.find(e => e.to === (back ? 0 : 1)); return [e.x, e.y]; }", way == 'return')
+                r = await tab.evaluate(WALK, to)
+                await tab.wait_for_function(READY, timeout=20000); await tab.wait_for_timeout(150)
+                near = await tab.evaluate("(back) => { const w = indoors.where(), s = level.exits.find(e => e.to === (back ? 1 : 0)).stand; return Math.hypot(w.x - s.x - .5, w.z - s.y - .5); }", way == 'return')
+                check(r.get('changed') and r['inWall'] == 0 and near < 0.6, f'{size} {kind}: {way} by the stairs {r} lands {near:.2f} from them')
+            await browser.close()
+
+        # Walk to the far end of places without stairs.
+        async def cross(kind, size, era, seed, name=''):
+            browser, tab = await page()
+            await tab.goto(f'{URL}?kind={kind}&size={size}&era={era}&seed={seed}&name={name}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
+            r = await tab.evaluate(WALK, await tab.evaluate("level.spawns.B[0]"))
+            check(r.get('reached') and r['inWall'] == 0, f'{size} {name or kind}: crossed to the far end {r}')
+            await browser.close()
+
+        # Too far to cross here (over 200 squares): a stretch of it, without getting stuck. Turning a corner takes half a second.
+        async def explore(kind, size, era, seed):
+            browser, tab = await page()
+            await tab.goto(f'{URL}?kind={kind}&size={size}&era={era}&seed={seed}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
+            r = await tab.evaluate(WALK, await tab.evaluate("[...level.spawns.B[0], 15]"))
+            check(r['walked'] > 30 and r['stall'] < 1500 and r['inWall'] == 0, f'{size} {kind}: walked without getting stuck {r}')
+            await browser.close()
+
+        # Full-size window, on its own, after the rest: is it smooth?
+        async def smooth(kind, size, era, seed, grid=''):
+            browser, tab = await page(); await tab.set_viewport_size({'width': 1600, 'height': 900})
+            await tab.goto(f'{URL}?kind={kind}&size={size}&era={era}&seed={seed}&grid={grid}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
+            r = await tab.evaluate(WALK, await tab.evaluate("[...level.spawns.B[0], 4]"))
+            check(r['fps'] >= 45, f"{size} {kind}: {r['fps']} frames a second at 1600x900{grid and ' with the ' + grid + ' grid'}")
+            await browser.close()
+
+        # The page itself, by hand.
+        async def controls():
+            browser, tab = await page()
+            await tab.goto(f'{URL}?kind=home&size=medium&era=modern&seed=3'); await tab.wait_for_function(READY, timeout=20000)
+            camera = "[...world.camera.position.toArray(), ...world.controls.target.toArray(), world.camera.fov].map(v => +v.toFixed(3)).join()"
+            await tab.mouse.move(350, 300); await tab.mouse.wheel(0, -300); await tab.wait_for_timeout(300)
+            before = await tab.evaluate(camera)
+            await tab.select_option('#surface', 'lava'); await tab.wait_for_function(READY); await tab.select_option('#light', 'moonlight'); await tab.wait_for_function(READY)
+            check(before == await tab.evaluate(camera), 'new surface and light leave the camera alone')
+            await tab.check('#walk'); await tab.wait_for_timeout(300)
+            stood = await tab.evaluate("JSON.stringify(indoors.where())")
+            await tab.keyboard.down('w'); await tab.wait_for_timeout(500); await tab.keyboard.up('w')
+            moved = await tab.evaluate("JSON.stringify(indoors.where())")
+            check(stood != moved, 'W walks')
+            await tab.mouse.move(350, 300); await tab.mouse.down(); await tab.mouse.move(420, 300, steps=4); await tab.mouse.up()
+            check(moved != await tab.evaluate("JSON.stringify(indoors.where())"), 'dragging looks around')
+            spot = await tab.evaluate("JSON.stringify(indoors.where())")
+            await tab.select_option('#light', 'torch'); await tab.wait_for_function(READY); await tab.wait_for_timeout(200)
+            check(spot == await tab.evaluate("JSON.stringify(indoors.where())"), 'changing the light while walking keeps your place')
+            await tab.wait_for_timeout(300); drawn = await tab.evaluate("world.renderer.info.render.frame"); await tab.wait_for_timeout(700)
+            check(drawn == await tab.evaluate("world.renderer.info.render.frame"), 'a still view draws nothing')
+            await tab.evaluate("document.activeElement.blur()"); await tab.keyboard.press('Escape'); await tab.wait_for_timeout(300)
+            check(before == await tab.evaluate(camera) and not await tab.is_checked('#walk'), 'Esc returns to the same overhead view')
+            old = await tab.input_value('#seed'); await tab.click('#next'); await tab.wait_for_function(READY)
+            check(old != await tab.input_value('#seed'), 'New interior picks a new seed')
+            check(not await tab.is_visible('#name'), 'a home has no types to choose from')
+            await tab.select_option('#kind', 'shop'); await tab.select_option('#era', 'west'); await tab.select_option('#name', 'Blacksmith'); areas = []
+            for size in ('small', 'medium', 'large'):
+                await tab.select_option('#size', size); await tab.wait_for_function(READY, timeout=20000)
+                areas.append(await tab.evaluate("[level.kind, level.name, level.size, level.era].join() + ' ' + level.width * level.height")); check(size in await tab.inner_text('#info'), f'the page says {size}')
+            check([a.split()[0] for a in areas] == [f'shop,Blacksmith,{s},west' for s in ('small', 'medium', 'large')] and int(areas[0].split()[1]) < int(areas[1].split()[1]) < int(areas[2].split()[1]), f'asked for a Blacksmith in three sizes: {areas}')
+            await tab.select_option('#size', ''); await tab.select_option('#kind', ''); await tab.select_option('#era', ''); names = set()
+            for _ in range(8): await tab.click('#next'); await tab.wait_for_function(READY, timeout=20000); names.add(await tab.evaluate("level.kind + ' ' + level.era"))
+            check(len(names) > 4, f'Random gives different places: {", ".join(sorted(names))}')
+            await tab.select_option('#kind', 'shop'); await tab.select_option('#era', 'modern'); await tab.select_option('#size', 'small'); await tab.select_option('#name', 'Weapons Shop'); await tab.wait_for_function(READY, timeout=20000)
+            before = await tab.evaluate(camera)
+            for shape in ('square', 'hex'):
+                await tab.select_option('#grid', shape); r = await tab.evaluate("""async shape => { // point the mouse at the middle of every cell in view
+                  const el = document.getElementById('view3d'), r = el.getBoundingClientRect(), wrong = []; let tried = 0;
+                  for (const c of indoors.cells(level, shape)) { const v = new world.THREE.Vector3(c.x, 0, c.y).project(world.camera); if (Math.abs(v.x) > 0.95 || Math.abs(v.y) > 0.95) continue; tried++;
+                    el.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + (v.x + 1) / 2 * r.width, clientY: r.top + (1 - v.y) / 2 * r.height }));
+                    if (!document.getElementById('cell').textContent.endsWith(' ' + indoors.label(c.col, c.row))) wrong.push(c.col + ',' + c.row + ' read ' + document.getElementById('cell').textContent); }
+                  return { tried, wrong: wrong.slice(0, 3), shown: !!world.scene.getObjectByName('grid') }; }""", shape)
+                check(r['shown'] and r['tried'] > 20 and not r['wrong'], f'{shape} grid: the mouse reads the right cell {r}')
+            check(before == await tab.evaluate(camera), 'the grid leaves the camera alone')
+            await tab.click('#next'); await tab.wait_for_function(READY); check(await tab.evaluate("world.scene.children.filter(o => o.name === 'grid').length") == 1, 'a new interior keeps the grid, once')
+            await tab.check('#walk'); await tab.keyboard.down('w'); await tab.wait_for_timeout(300); await tab.keyboard.up('w'); stood = await tab.evaluate("JSON.stringify(indoors.where())")
+            await tab.select_option('#grid', 'square'); check(stood == await tab.evaluate("JSON.stringify(indoors.where())"), 'changing the grid while walking keeps your place')
+            await tab.evaluate("document.activeElement.blur()"); await tab.keyboard.press('Escape'); await tab.select_option('#grid', ''); check(not await tab.evaluate("!!world.scene.getObjectByName('grid')"), 'the grid switches off')
+            await tab.select_option('#view', 'tactical'); box = await tab.evaluate("(() => { const [x, y] = level.spawns.A[0], m = document.getElementById('map'); scrollTo(0, m.getBoundingClientRect().top + scrollY + y / level.height * m.clientHeight - 200); const r = m.getBoundingClientRect(); return [r.left + (x + .5) * r.width / level.width, r.top + (y + .5) * r.height / level.height]; })()")
+            await tab.mouse.move(*box); check(await tab.evaluate("!!hover"), 'tactical hover shows line of sight')
+            async with tab.expect_download() as got: await tab.click('#save')
+            check((await got.value).suggested_filename.endswith('.json'), 'Export JSON downloads a file')
+            await browser.close()
+
+        jobs = [controls(), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11),
+                cross('shop', 'small', 'west', 4), cross('shop', 'medium', 'modern', 4, 'Gun Range'), cross('shop', 'large', 'modern', 4, 'Hardware Store'), cross('restaurant', 'large', 'fifties', 2), cross('prison', 'large', 'modern', 4), cross('sewer', 'medium', 'modern', 3), explore('dungeon', 'large', 'medieval', 6)]
+        for r in await asyncio.gather(*map(taking_turns, jobs), return_exceptions=True):
+            if isinstance(r, Exception): problems.append(f'{type(r).__name__}: {str(r)[:300]}')
+        for place in (('dungeon', 'large', 'castle', 3, 'hex'), ('office', 'large', 'modern', 3), ('cave', 'large', 'west', 3)): await smooth(*place)
+    print('\n'.join('ok    ' + d for d in done)); print('\n'.join('FAIL  ' + x for x in problems))
+    sys.exit(bool(problems))
+
+asyncio.run(asyncio.wait_for(main(), 110))

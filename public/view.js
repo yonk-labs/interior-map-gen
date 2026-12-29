@@ -1,0 +1,434 @@
+// 3D view of an interior, built with the town's own renderer, materials and mesh builder (houses/view3d.js).
+// Three groups: `base` (floors, walls up to CUT, furniture), `upper` (the rest, shown when walking) and
+// `cap` (dark wall tops, shown from above). Lamp light is worked out once per build and stored per vertex.
+(() => {
+const CUT = 1.1, DOOR = 1.95, UNLIT = ['glow', 'fire', 'lamp'];
+// What gives off light: [height, strength, reach, colour]; without a colour it is the era's lamp colour.
+const LIGHTS = {
+  lamp: [2, 1, 7.5], sconce: [1.7, 0.85, 7], campfire: [0.6, 1.1, 8], hearth: [0.7, 1, 7, '#ff9a4c'], forge: [0.9, 1, 6, '#ff8a3c'], altar: [1.1, 0.7, 5, '#ffc070'],
+  window: [1.6, 0.6, 5, '#e4eeff'], neon: [1.7, 0.5, 4.5, '#ff80d0'], jukebox: [1, 0.6, 4.5, '#ff90a0'], arcade: [1.1, 0.35, 3, '#a0b0ff'], hologram: [0.8, 0.7, 5, '#60f0ff'],
+  console: [0.9, 0.4, 3.5, '#90e0c0'], stairsup: [2, 0.7, 6, '#e8f0ff'], crystal: [0.5, 0.8, 5.5, '#90c8ff'],
+};
+// Pushed back against the wall behind, by this much, so there is no gap.
+const BACK = { shelf: 0.23, bookcase: 0.25, rack: 0.12, bench: 0.28, cabinet: 0.05, counter: 0 };
+
+const noise = (x, y, z = 0) => { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); };
+
+// Unit shapes, ready turned four ways. Cylinders stand up, `disc` and `wheel` face the front, `long` lies along x.
+let shapes, stock; // stock: library/library.json
+function makeShapes(THREE) {
+  const cylinder = (...a) => new THREE.CylinderGeometry(0.5, 0.5, 1, ...a), ring = new THREE.TorusGeometry(0.5, 0.045, 5, 18);
+  const all = {
+    barrel: cylinder(10), ball: new THREE.IcosahedronGeometry(0.5, 1), sphere: new THREE.SphereGeometry(0.5, 40, 24), cone: new THREE.ConeGeometry(0.5, 1, 7), dome: new THREE.SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2),
+    disc: cylinder(18).rotateX(Math.PI / 2), wheel: cylinder(12).rotateX(Math.PI / 2), long: cylinder(8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), ring, hoop: ring.clone().rotateX(Math.PI / 2),
+  };
+  return Object.fromEntries(Object.entries(all).map(([k, g]) => [k, [0, 1, 2, 3].map(n => (g.index ? g.toNonIndexed() : g.clone()).rotateY(n * Math.PI / 2))]));
+}
+
+// The drawing tools handed to pieces.js: local coordinates, turned and moved into place.
+function painter(B, L, map, p, back = 0) {
+  const c = [1, 0, -1, 0][p.turn], s = [0, 1, 0, -1][p.turn], odd = p.turn % 2, cx = p.x + p.w / 2, cz = p.y + p.h / 2;
+  const at = ([x, y, z]) => [cx + x * c + (z - back) * s, y, cz - x * s + (z - back) * c];
+  let n = map.seed * 31 + p.x * 131 + p.y * 977 + 1;
+  const q = {
+    L, glow: (p.x + p.y) % 2 && L.second || L.light, era: map.era, name: map.name, // neon alternates between two colours
+    level: map, geo: shapes, walled: back > 0,
+    r: () => noise(n++, 3.7),
+    box(mat, tint, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.box(mat, tint, a, y, b, odd ? d : w, h, odd ? w : d); },
+    shape(mat, tint, geometry, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.shape(mat, tint, geometry[p.turn], a, y, b, odd ? d : w, h, odd ? w : d); },
+    tube(mat, tint, a, b, r0, r1) { B.tube(mat, tint, at(a), at(b), r0, r1); },
+    spike(mat, tint, a, b, r) { B.tube(mat, tint, at(a), at(b), r, 0.005); },
+    // A flat pointed leaf, bent once.
+    leaf(tint, a, b, w) {
+      const mid = [(a[0] + b[0]) / 2 * 0.7, (a[1] + b[1]) / 2 + 0.12, (a[2] + b[2]) / 2 * 0.7], len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [-(b[2] - a[2]) / len * w, 0, (b[0] - a[0]) / len * w];
+      const l = at([mid[0] + u[0], mid[1], mid[2] + u[2]]), r = at([mid[0] - u[0], mid[1], mid[2] - u[2]]);
+      B.tri('paint', tint, at(a), l, r); B.tri('paint', tint, l, at(b), r);
+    },
+  };
+  return q;
+}
+
+// Works out which lamps reach any point. Walls stop light; a closed door lets a little through.
+// Fills `out` with ambient light, lamp light, and the direction the lamp light mostly comes from (3 numbers each).
+function lighting(THREE, map, L) {
+  const W = map.width, tile = (x, y) => map.tiles[y]?.[x] ?? T.WALL, near = Array.from({ length: W * map.height }, () => []);
+  const lamp = (x, z, [y, strength, reach, colour], other) => {
+    const c = new THREE.Color(colour || (other && L.second) || L.light), k = strength * L.power / Math.max(c.r, c.g, c.b), light = { x, y, z, reach, c: [c.r * k, c.g * k, c.b * k], lum: (c.r + c.g + c.b) * k / 3 };
+    for (let ty = Math.floor(z - reach); ty <= z + reach; ty++) for (let tx = Math.floor(x - reach); tx <= x + reach; tx++) {
+      if (tile(tx, ty) === T.WALL) continue;
+      const dx = tx + 0.5 - x, dz = ty + 0.5 - z, steps = Math.ceil(Math.hypot(dx, dz) * 4);
+      let through = 1, was = -1;
+      for (let i = 1; i < steps && through; i++) {
+        const a = Math.floor(x + dx * i / steps), b = Math.floor(z + dz * i / steps), id = b * W + a, v = tile(a, b);
+        if (id !== was && v === T.WALL) through = 0;
+        if (id !== was && v === T.DOOR) through *= 0.45;
+        was = id;
+      }
+      if (through) near[ty * W + tx].push([light, through]);
+    }
+  };
+  for (const p of map.props) {
+    const s = LIGHTS[p.piece]; if (!s) continue;
+    const wall = indoors.PIECES[p.piece][2] === 'wall' ? 0.25 : 0, sky = p.piece === 'window' && L.sky;
+    lamp(p.x + p.w / 2 - Math.sin(p.turn * Math.PI / 2) * wall, p.y + p.h / 2 - Math.cos(p.turn * Math.PI / 2) * wall, sky ? [...s.slice(0, 3), L.sky] : s, (p.x + p.y) % 2);
+  }
+  for (const e of map.exits) if (e.to === 'out' && tile(e.x, e.y) === T.DOOR) lamp(e.stand.x + 0.5, e.stand.y + 0.5, [2, 0.5, 5, L.sky || '#e8f0ff']);
+  if (L.liquid?.[2]) map.tiles.forEach((row, y) => row.forEach((v, x) => { if ((v === T.WATER || v === T.BRIDGE) && x % 2 && y % 2) lamp(x + 0.5, y + 0.5, [0.1, 0.5, 5, L.liquid[2]]); }));
+  const base = new THREE.Color(L.sky || L.light).lerp(new THREE.Color('#c8d4f0'), L.sky ? 0.2 : 0.55), amb = [base.r, base.g, base.b].map(v => v * L.ambient);
+  return (x, y, z, nx, ny, nz, out, o) => {
+    const px = x + nx * 0.3 - 0.5, pz = z + nz * 0.3 - 0.5, ix = Math.floor(px), iz = Math.floor(pz);
+    let sum = 0, r = 0, g = 0, b = 0, fx = 0, fy = 0, fz = 0, lum = 0;
+    for (let k = 0; k < 4; k++) {
+      const tx = ix + (k & 1), ty = iz + (k >> 1), w = Math.abs(1 - (k & 1) - (px - ix)) * Math.abs(1 - (k >> 1) - (pz - iz));
+      if (w < 0.001 || tile(tx, ty) === T.WALL) continue;
+      sum += w;
+      for (const [l, through] of near[ty * W + tx]) {
+        const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, fade = 1 - d2 / (l.reach * l.reach);
+        if (fade <= 0) continue;
+        const v = w * through * fade * fade, d = Math.sqrt(d2 + 0.05), t = v * l.lum / d;
+        r += l.c[0] * v; g += l.c[1] * v; b += l.c[2] * v; lum += v * l.lum; fx += dx * t; fy += dy * t; fz += dz * t;
+      }
+    }
+    // Floors are darker beside walls and under furniture.
+    let shade = 1;
+    if (ny > 0.9 && y < 0.03) {
+      const gx = x - 0.5, gz = z - 0.5, jx = Math.floor(gx), jz = Math.floor(gz);
+      for (let k = 0; k < 4; k++) {
+        const v = tile(jx + (k & 1), jz + (k >> 1)), w = Math.abs(1 - (k & 1) - (gx - jx)) * Math.abs(1 - (k >> 1) - (gz - jz));
+        if (v === T.WALL) shade -= w * 0.55; else if (v === T.COVER || v === T.TREE) shade -= w * 0.3;
+      }
+    }
+    // Lamps on all sides cancel out into soft light; one lamp alone stays directional.
+    const len = Math.hypot(fx, fy, fz), one = lum ? len / lum : 0, soft = 0.3 + 0.35 * (1 - one), s = sum ? shade / sum : 0, tame = 1 / (1 + (sum ? lum / sum : 0) * 0.3);
+    out[o] = amb[0] * shade + r * soft * s * tame; out[o + 1] = amb[1] * shade + g * soft * s * tame; out[o + 2] = amb[2] * shade + b * soft * s * tame;
+    out[o + 3] = r * one * s * tame; out[o + 4] = g * one * s * tame; out[o + 5] = b * one * s * tame;
+    out[o + 6] = len ? fx / len : 0; out[o + 7] = len ? fy / len : 1; out[o + 8] = len ? fz / len : 0;
+  };
+}
+// The nine numbers above, as one attribute buffer shared by a mesh's vertices or by an instanced mesh's copies.
+function lit(THREE, geometry, data, instanced) {
+  const buffer = instanced ? new THREE.InstancedInterleavedBuffer(data, 9) : new THREE.InterleavedBuffer(data, 9);
+  ['litSoft', 'litLamp', 'litFrom'].forEach((name, i) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, 3, i * 3)));
+}
+function bake(THREE, group, light) {
+  for (const mesh of group.children) {
+    mesh.castShadow = false;
+    if (UNLIT.includes(mesh.material.name)) continue;
+    const p = mesh.geometry.attributes.position.array, n = mesh.geometry.attributes.normal.array, data = new Float32Array(p.length * 3);
+    for (let i = 0; i < p.length; i += 3) light(p[i], p[i + 1], p[i + 2], n[i], n[i + 1], n[i + 2], data, i * 3);
+    lit(THREE, mesh.geometry, data);
+  }
+  return group;
+}
+
+// Materials for indoors: the library's surfaces, and copies of the town's own. All of them take their light from the
+// stored lamps, through the same shading three.js uses for real lights, so bumps, gloss and metal respond to it.
+// Source: https://github.com/mrdoob/three.js/blob/r188/src/renderers/shaders/ShaderChunk/lights_fragment_begin.glsl.js
+const surfaces = new Map(), pending = [];
+function lampLit(material) {
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute vec3 litSoft, litLamp, litFrom; varying vec3 vSoft, vLamp, vFrom;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n vSoft = litSoft; vLamp = litLamp; vFrom = ( viewMatrix * vec4( litFrom, 0.0 ) ).xyz;');
+    shader.fragmentShader = 'varying vec3 vSoft, vLamp, vFrom;\n' + shader.fragmentShader
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        irradiance = vSoft * PI * ( 0.85 + 0.15 * dot( geometryNormal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );
+        radiance *= vSoft + vLamp * 0.4;
+        directLight.color = vLamp * PI; directLight.direction = normalize( vFrom + vec3( 0.0, 0.0, 1e-4 ) ); directLight.visible = true;
+        RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );`);
+  };
+  return material;
+}
+const surface = { get(name) {
+  if (surfaces.has(name)) return surfaces.get(name);
+  const { THREE, materials, renderer } = world;
+  let made;
+  if (stock[name]) {
+    const options = stock[name][4] || {}, loader = new THREE.TextureLoader();
+    const texture = (file, colour) => {
+      let t;
+      pending.push(new Promise((done, fail) => { t = loader.load(`library/${name}/${file}.jpg`, done, undefined, () => fail(new Error(`library/${name}/${file}.jpg is missing`))); }));
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      if (colour) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const orm = texture('orm');
+    made = new THREE.MeshStandardMaterial({ map: texture('color', true), normalMap: texture('normal'), aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: options.metal ? 1 : 0, vertexColors: true, side: THREE.DoubleSide });
+    if (options.glow) Object.assign(made, { emissiveMap: texture('glow', true), emissive: new THREE.Color('#ffffff'), emissiveIntensity: options.glow });
+    lampLit(made);
+  } else {
+    if (!materials.has(name)) throw new Error(`no surface called ${name}`);
+    made = materials.get(name).clone();
+    if (made.isMeshStandardMaterial) lampLit(made);
+  }
+  made.name = name;
+  surfaces.set(name, made);
+  return made;
+} };
+
+// Open caverns inside a dungeon: how many squares each of their squares is from rock, or 0 for everywhere else.
+function caverns(map) {
+  const W = map.width, deep = new Uint8Array(W * map.height), line = [];
+  for (const r of map.rooms) if (r.wild) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++)
+    if (map.tiles[y][x] !== T.WALL) { deep[y * W + x] = 255; if (indoors.DIRS.some(([i, j]) => map.tiles[y + j][x + i] === T.WALL)) { deep[y * W + x] = 1; line.push(y * W + x); } }
+  for (const n of line) for (const m of [n - 1, n + 1, n - W, n + W]) if (deep[m] === 255) { deep[m] = deep[n] + 1; line.push(m); }
+  return deep;
+}
+
+// Floors, walls and ceilings.
+function shell(map, L, base, upper, cap) {
+  const W = map.width, H = L.height, at = (x, y) => map.tiles[y]?.[x] ?? T.WALL, solid = (x, y) => at(x, y) === T.WALL;
+  const wet = v => v === T.WATER || v === T.BRIDGE, liquid = L.liquid || ['water', L.water || '#3c6470'], hole = new Set(), floors = new Map(), deep = caverns(map), wild = (x, y) => deep[y * W + x] || 0;
+  for (const p of map.props) if (p.piece === 'stairsdown') for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) hole.add(y * W + x);
+  for (const r of map.rooms) { const f = looks.roomFloor(L, r.type); if (f) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) floors.set(y * W + x, f); }
+
+  // Every corner of the grid can be moved, for rough rock and vaulted ceilings. Halfway points follow their corners.
+  const corners = new Map();
+  const corner = (x, z) => {
+    const id = z * (W + 1) + x; if (corners.has(id)) return corners.get(id);
+    let walls = 0, dx = 0, dz = 0;
+    for (const [i, j] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (solid(x + i, z + j)) { walls++; dx += i + 0.5; dz += j + 0.5; }
+    const len = Math.hypot(dx, dz) || 1, c = { x, z, dx: dx / len, dz: dz / len, top: L.vault && walls ? H - L.vault * (0.8 + 0.2 * noise(x, z)) : H };
+    const inside = Math.min(...[[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([i, j]) => wild(x + i, z + j)));
+    c.rough = L.rough || [[-1, -1], [0, -1], [-1, 0], [0, 0]].some(([i, j]) => wild(x + i, z + j)) ? 1 : 0;
+    if (inside) c.top = H + 2.6 * Math.min(1, inside / 5) ** 0.7; // the roof rises away from the walls
+    if (c.rough) {
+      let pool = 0, px = 0, pz = 0; // pools get rounded shores the same way
+      if (!walls) for (const [i, j] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (wet(at(x + i, z + j))) { pool++; px += i + 0.5; pz += j + 0.5; }
+      if (pool && pool < 4) { const k = (pool === 1 ? 0.35 : pool === 3 ? -0.3 : (noise(x, z, 5) - 0.5) * 0.45) / (Math.hypot(px, pz) || 1); c.x += px * k; c.z += pz * k; }
+      const push = walls === 1 ? 0.4 : walls === 3 ? -0.18 : (noise(x, z, 1) - 0.4) * 0.2;
+      c.x += c.dx * push + (noise(x, z, 2) - 0.5) * 0.18 * (walls ? 1 : 0); c.z += c.dz * push + (noise(x, z, 3) - 0.5) * 0.18 * (walls ? 1 : 0);
+      c.top += (noise(x, z, 4) - 0.5) * 0.5;
+    }
+    corners.set(id, c); return c;
+  };
+  const spot = (x, z, y) => { // y: a height, or 'top'
+    const x0 = Math.floor(x), z0 = Math.floor(z), of = [corner(x0, z0)];
+    if (x > x0) of.push(corner(x0 + 1, z0)); if (z > z0) of.push(corner(x0, z0 + 1)); if (of.length === 3) of.push(corner(x0 + 1, z0 + 1));
+    const mean = k => of.reduce((s, c) => s + c[k], 0) / of.length, top = mean('top'), h = y === 'top' ? top : Math.min(y, top);
+    const rough = mean('rough'), bump = rough && h > 0 ? rough * Math.sin(Math.min(1, h / 1.6) * 2.4) * 0.3 * noise(x, z, Math.round(h * 3)) : 0;
+    return [mean('x') + mean('dx') * bump, h, mean('z') + mean('dz') * bump];
+  };
+
+  // From the floor up: [bottom, top, surface].
+  const bands = [[0, CUT, L.wall]];
+  if (L.trim) bands.splice(0, 1, [0, 0.12, L.trim], ...(L.dado ? [[0.12, 0.8, L.dado], [0.8, 0.87, L.trim], [0.87, CUT, L.wall]] : [[0.12, CUT, L.wall]]));
+  else if (L.dado) bands.splice(0, 1, [0, 0.95, L.dado], [0.95, CUT, L.wall]);
+  else if (L.rough) bands.splice(0, 1, [0, 0.55, L.wall], [0.55, CUT, L.wall]);
+  const rise = L.trim && !L.vault ? H - 0.1 : 'top';
+  const high = L.strip ? [[CUT, 2.25, L.wall], [2.25, 2.29, ['glow', L.strip]], [2.29, rise, L.wall]] : [[CUT, 1.9, L.wall], [1.9, rise, L.wall]];
+  if (rise !== 'top') high.push([rise, 'top', L.trim]);
+  const rock = L.den?.wall, rockLow = rock && [[0, 0.55, rock], [0.55, CUT, rock]], rockHigh = rock && [[CUT, 1.9, rock], [1.9, 'top', rock]];
+
+  for (let y = 0; y < map.height; y++) for (let x = 0; x < W; x++) {
+    const v = at(x, y), id = y * W + x;
+    if (v === T.WALL) {
+      let edge = false;
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) edge ||= !solid(x + i, y + j);
+      if (!edge) continue;
+      cap.quad('glow', '#15161a', spot(x, y, CUT), spot(x, y + 1, CUT), spot(x + 1, y + 1, CUT), spot(x + 1, y, CUT));
+      for (const [i, j] of indoors.DIRS) {
+        if (solid(x + i, y + j)) continue;
+        const cx = x + 0.5 + i / 2, cz = y + 0.5 + j / 2, a = [cx - j / 2, cz + i / 2], b = [cx + j / 2, cz - i / 2], m = [cx, cz];
+        const cave = wild(x + i, y + j);
+        for (const [list, B] of [[cave ? rockLow : bands, base], [cave ? rockHigh : high, upper]]) for (const [y0, y1, [mat, tint]] of list)
+          for (const [p, q, n] of [[a, m, 0], [m, b, 1]]) B.quad(mat, L.paper && n && mat === L.wall[0] && tint === L.wall[1] ? L.paper : tint, spot(...p, y0), spot(...q, y0), spot(...q, y1), spot(...p, y1));
+        if (L.posts && (x + y) % 3 === 0) for (const [B, y0, h] of [[base, 0, CUT], [upper, CUT, H - CUT]]) B.box('timber', L.props ? '#8c6440' : L.dark[1], cx + i * 0.05, y0, cz + j * 0.05, i ? 0.1 : 0.15, h, j ? 0.1 : 0.15);
+      }
+      continue;
+    }
+    if (!wet(v) && !hole.has(id)) {
+      const f = wild(x, y) ? L.den.floor : floors.get(id) || L.floor, check = f[0] === 'checker'; // two tints of plain marble, half a square each
+      for (let k = 0; k < 4; k++) {
+        const a = x + (k & 1) / 2, b = y + (k >> 1) / 2;
+        base.quad(check ? 'marble' : f[0], check ? f[1 + ((k & 1) + (k >> 1)) % 2] : f[1], spot(a, b, 0), spot(a, b + 0.5, 0), spot(a + 0.5, b + 0.5, 0), spot(a + 0.5, b, 0));
+      }
+    }
+    if (wet(v)) {
+      const low = -0.32, down = (px, pz, h) => { const s = spot(px, pz, 0); return [s[0], h, s[2]]; };
+      base.quad(liquid[0], liquid[1], down(x, y, low), down(x, y + 1, low), down(x + 1, y + 1, low), down(x + 1, y, low));
+      for (const [i, j] of indoors.DIRS) {
+        const n = at(x + i, y + j); if (wet(n)) continue;
+        const cx = x + 0.5 + i / 2, cz = y + 0.5 + j / 2; // the bank faces the water
+        base.quad(...(solid(x + i, y + j) ? (wild(x, y) ? L.den.wall : L.wall) : wild(x, y) ? L.den.floor : L.floor), down(cx - j / 2, cz + i / 2, low - 0.1), down(cx + j / 2, cz - i / 2, low - 0.1), down(cx + j / 2, cz - i / 2, 0), down(cx - j / 2, cz + i / 2, 0));
+      }
+      if (v === T.BRIDGE) for (let n = 0; n < 4; n++) { const along = wet(at(x + 1, y)) && wet(at(x - 1, y)); base.box(...L.wood, x + (along ? 0.5 : 0.13 + n * 0.25), -0.07, y + (along ? 0.13 + n * 0.25 : 0.5), along ? 1.04 : 0.22, 0.08, along ? 0.22 : 1.04); }
+    }
+    if (v === T.DOOR && !barred(map, x, y)) {
+      const wide = acrossX(map, x, y), jamb = L.trim || L.dark;
+      upper.box(...L.wall, x + 0.5, DOOR, y + 0.5, 1, H - DOOR, 1);
+      for (const s of [-1, 1]) for (const [B, y0, h] of [[base, 0, CUT], [upper, CUT, DOOR - CUT]]) B.box(...jamb, x + 0.5 + (wide ? s * 0.47 : 0), y0, y + 0.5 + (wide ? 0 : s * 0.47), wide ? 0.06 : 1.04, h, wide ? 1.04 : 0.06);
+      upper.box(...jamb, x + 0.5, DOOR - 0.06, y + 0.5, wide ? 1 : 1.04, 0.06, wide ? 1.04 : 1);
+      continue;
+    }
+    if (v === T.FENCE || v === T.DOOR) bars(map, L, base, upper, x, y);
+    for (let k = 0; k < 4; k++) { // quartered like the walls, so no gaps show where they meet
+      const a = x + (k & 1) / 2, b = y + (k >> 1) / 2;
+      upper.quad(...(wild(x, y) ? L.den.ceil : L.ceil), spot(a, b, 'top'), spot(a + 0.5, b, 'top'), spot(a + 0.5, b + 0.5, 'top'), spot(a, b + 0.5, 'top'));
+    }
+    if (L.beams && !wild(x, y) && y % 3 === 1) upper.box(...L.dark, x + 0.5, H - 0.2, y + 0.5, 1, 0.2, 0.2);
+  }
+}
+
+const barred = (map, x, y) => indoors.DIRS.some(([i, j]) => map.tiles[y + j]?.[x + i] === T.FENCE);
+const acrossX = (map, x, y) => [map.tiles[y][x - 1], map.tiles[y][x + 1]].every(v => v === T.WALL || v === T.FENCE || v === T.DOOR);
+// Prison bars: iron, a timber lattice, or beams of light. Over a door only the part above it.
+function bars(map, L, base, upper, x, y) {
+  const wide = acrossX(map, x, y), door = map.tiles[y][x] === T.DOOR, H = L.height, wood = map.era === 'japan', beam = map.era === 'future';
+  const put = (B, mat, tint, a, y0, w, h, d) => B.box(mat, tint, x + (wide ? a : 0.5), y0, y + (wide ? 0.5 : a), wide ? w : d, h, wide ? d : w);
+  const [mat, tint] = wood ? ['timber', '#8a5c40'] : ['paint', '#54585c'], t = wood ? 0.08 : 0.045;
+  for (const h of door ? [DOOR, H - 0.08] : [0, 0.95, DOOR, H - 0.08]) put(h > CUT ? upper : base, mat, tint, 0.5, h, 1, 0.07, 0.09);
+  for (let n = 0; n < 6; n++) {
+    const a = (n + 0.5) / 6, m = beam ? ['glow', '#ff6a4c'] : [mat, tint], w = beam ? 0.025 : t;
+    if (!door) { put(base, ...m, a, 0, w, CUT, w); put(upper, ...m, a, CUT, w, DOOR - CUT, w); }
+    put(upper, ...m, a, DOOR, w, H - DOOR, w);
+  }
+}
+// One door leaf, hinged at 0 and reaching to x = 0.88.
+function leaf(B, L, map, kind) {
+  const h = DOOR - 0.08, w = 0.88;
+  if (kind === 'bars') {
+    const wood = map.era === 'japan', beam = map.era === 'future', m = wood ? ['timber', '#7a5038'] : ['paint', '#4c5054'];
+    for (const y of [0.03, 0.95, h - 0.07]) B.box(...m, w / 2, y, 0, w, 0.08, 0.07);
+    for (let n = 0; n < 6; n++) B.box(...(beam && n % 5 ? ['glow', '#ff6a4c'] : m), 0.04 + n * (w - 0.08) / 5, 0.03, 0, n % 5 ? 0.045 : 0.08, h - 0.03, n % 5 ? 0.045 : 0.07);
+    return B.box(...m, w - 0.1, 0.82, 0, 0.16, 0.2, 0.1);
+  }
+  const iron = map.kind === 'sewer' || (map.underground && ['modern', 'fifties', 'nineties', 'future'].includes(map.era)), out = kind === 'out';
+  const m = iron ? ['paint', '#6c7674'] : L.style === 'asian' ? ['paint', '#f0e6cc'] : L.style === 'future' ? ['composite', '#e4ecf4'] : L.wood, e = iron ? ['paint', '#4c5452'] : L.dark;
+  B.box(...m, w / 2, 0.02, 0, w, h, 0.06);
+  if (L.style === 'asian' && !iron) { for (const x of [0.03, 0.31, 0.58, w - 0.03]) B.box(...e, x, 0.02, 0, 0.05, h, 0.08); for (const y of [0.02, 0.5, 1, 1.45, h - 0.04]) B.box(...e, w / 2, y, 0, w, 0.05, 0.08); }
+  else if (L.style === 'rustic' && !iron) for (const y of [0.3, 1.4]) B.box('paint', '#3c3a38', w / 2 - 0.08, y, 0, w - 0.18, 0.08, 0.09);
+  else if (L.strip) B.box('glow', out ? '#7cffb0' : L.strip, w / 2, 1, 0, 0.5, 0.05, 0.075);
+  else for (const y of [0.16, 1]) B.box(...e, w / 2, y, 0, 0.6, 0.66, 0.07);
+  if (out && ['modern', 'nineties', 'fifties'].includes(map.era)) B.box('glow', '#d8ecf8', w / 2, 1.02, 0, 0.56, 0.62, 0.08);
+  B.shape('paint', '#c8a860', shapes.ball[0], w - 0.09, 0.95, 0, 0.09, 0.09, 0.2);
+}
+
+let doors = [], shown;
+// Doors swing open as you come close, away from you.
+function swing(at) {
+  const { THREE } = world, pose = new THREE.Object3D(), walking = !!at;
+  for (const { meshes, list } of doors) {
+    list.forEach((d, i) => {
+      const cx = d.x + 0.5, cz = d.y + 0.5, open = !walking || d.shut ? 0 : Math.max(0, Math.min(1, (1.75 - Math.hypot(at.x - cx, at.z - cz)) / 0.8));
+      const side = !walking ? 1 : d.wide ? (at.z > cz ? 1 : -1) : (at.x > cx ? -1 : 1);
+      pose.position.set(d.wide ? d.x + 0.06 : cx, 0, d.wide ? cz : d.y + 0.06);
+      pose.rotation.y = (d.wide ? 0 : -Math.PI / 2) + side * open * 1.5;
+      pose.scale.y = walking ? 1 : CUT / DOOR; // cut level with the walls when seen from above
+      pose.updateMatrix();
+      for (const m of meshes) m.setMatrixAt(i, pose.matrix);
+    });
+    for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+  }
+}
+
+async function prepare(el) {
+  [world, stock] = await Promise.all([loading ||= setup(el), stock || fetch('library/library.json').then(r => r.json())]);
+  shapes ||= makeShapes(world.THREE);
+}
+
+// `own` replaces parts of the era's look, for the surface library's sample room.
+async function show(el, map, own) {
+  const turn = ++latest;
+  await prepare(el);
+  const { THREE, scene } = world, L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), wanted = new Map(), modelled = new Set();
+  for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, noise(p.x, p.y, map.seed)); if (m) { modelled.add(p); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
+  for (const name of wanted.keys()) PROPS[name] ||= [1, 0.7];
+  await Promise.all([...wanted.keys()].map(world.load));
+  // An indoor square is half a town square, so textures cover twice as many squares.
+  const outdoors = { ...SCALE }, group = new THREE.Group(), leaves = [];
+  const finish = (B, name) => Object.assign(B.build(), { name });
+  try {
+    for (const k in SCALE) SCALE[k] *= 1.7;
+    for (const k in stock) SCALE[k] = stock[k][3];
+    const [base, upper, cap] = [0, 0, 0].map(() => builder(THREE, surface));
+    shell(map, L, base, upper, cap);
+    const deep = caverns(map), rocky = { ...L, rough: true, stone: L.den?.wall || L.stone }; // furniture in a cavern is drawn as it is in a cave
+    for (const p of map.props) {
+      if (modelled.has(p)) continue;
+      const type = indoors.PIECES[p.piece][2], [dx, dz] = [[0, -1], [-1, 0], [0, 1], [1, 0]][p.turn];
+      const behind = BACK[p.piece] && map.tiles[Math.floor(p.y + p.h / 2 + dz * 0.8)]?.[Math.floor(p.x + p.w / 2 + dx * 0.8)] === T.WALL;
+      pieces.DRAW[p.piece](painter(type === 'wall' || type === 'ceiling' ? upper : base, deep[p.y * map.width + p.x] ? rocky : L, map, p, behind ? BACK[p.piece] : 0));
+    }
+    group.add(bake(THREE, finish(base, 'base'), light), bake(THREE, finish(upper, 'upper'), light), finish(cap, 'cap'));
+
+    // Door leaves, one shape per kind.
+    const kinds = {};
+    map.tiles.forEach((row, y) => row.forEach((v, x) => {
+      if (v !== T.DOOR) return;
+      const out = map.exits.some(e => e.x === x && e.y === y), kind = out ? 'out' : barred(map, x, y) ? 'bars' : 'plain';
+      (kinds[kind] ||= []).push({ x, y, wide: acrossX(map, x, y), shut: out });
+    }));
+    for (const [kind, list] of Object.entries(kinds)) {
+      const B = builder(THREE, surface);
+      leaf(B, L, map, kind);
+      const data = new Float32Array(list.length * 9);
+      list.forEach((d, i) => { // lit from its brighter side
+        const [i1, j1] = d.wide ? [0, 1] : [1, 0], a = [], b = [];
+        light(d.x + 0.5 + i1 * 0.6, 1, d.y + 0.5 + j1 * 0.6, 0, 0, 0, a, 0); light(d.x + 0.5 - i1 * 0.6, 1, d.y + 0.5 - j1 * 0.6, 0, 0, 0, b, 0);
+        data.set(a[0] + a[3] > b[0] + b[3] ? a : b, i * 9);
+      });
+      const meshes = finish(B).children.map(m => {
+        lit(THREE, m.geometry, data, true);
+        return Object.assign(new THREE.InstancedMesh(m.geometry, m.material, list.length), { frustumCulled: false });
+      });
+      leaves.push({ meshes, list });
+      group.add(...meshes);
+    }
+  } finally { for (const k in SCALE) if (!(k in outdoors)) delete SCALE[k]; Object.assign(SCALE, outdoors); }
+
+  // The Meshy models: one instanced mesh each.
+  const pose = new THREE.Object3D();
+  for (const [name, list] of wanted) {
+    const source = world.models[name], geometry = new THREE.BufferGeometry(), data = new Float32Array(list.length * 9), id = 'model ' + name;
+    if (!surfaces.has(id)) surfaces.set(id, lampLit(source.material.clone()));
+    geometry.index = source.geometry.index;
+    for (const k in source.geometry.attributes) geometry.setAttribute(k, source.geometry.attributes[k]);
+    lit(THREE, geometry, data, true);
+    const mesh = new THREE.InstancedMesh(geometry, surfaces.get(id), list.length);
+    list.forEach((p, i) => {
+      const [, w, tall = 1, deep = 1] = p.model, a = p.turn * Math.PI / 2, back = BACK[p.piece] && map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL ? BACK[p.piece] * 0.8 : 0;
+      const x = p.x + p.w / 2 - Math.sin(a) * back, z = p.y + p.h / 2 - Math.cos(a) * back;
+      pose.position.set(x, 0, z); pose.rotation.y = a; pose.scale.set(w, w * tall, w * deep); pose.updateMatrix();
+      mesh.setMatrixAt(i, pose.matrix);
+      light(x + Math.sin(a) * 0.4, 0.8, z + Math.cos(a) * 0.4, 0, 0, 0, data, i * 9);
+    });
+    group.add(mesh);
+  }
+  await Promise.all(pending.splice(0));
+  if (turn !== latest) return group.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); // a newer interior was asked for meanwhile
+
+  if (world.group) { scene.remove(world.group); world.group.traverse(o => { if (o.isMesh) o.geometry.dispose(); o.dispose?.(); }); }
+  doors = leaves;
+  world.group = group;
+  scene.add(group);
+  scene.background = new THREE.Color('#0c0d10');
+  scene.environment = environment(THREE, world.renderer, '#c8ccd4', '#a8a8a8');
+  scene.environmentIntensity = 1.2;
+  world.sun.castShadow = false;
+  world.sun.intensity = world.hemi.intensity = 0; // all light comes from the lamps
+
+  const size = `${map.width}x${map.height}`;
+  if (world.size !== size) { // reframe only when the map changes size, as the town does
+    world.size = size;
+    const { camera, controls } = world, tilt = 1.02, fit = Math.tan(22.5 * Math.PI / 180);
+    const far = Math.max(map.height * Math.sin(tilt) / 2 / fit, map.width / 2 / fit / camera.aspect) * 1.12 + 2;
+    controls.target.set(map.width / 2, 0, map.height / 2);
+    camera.position.set(map.width / 2, far * Math.sin(tilt), map.height / 2 + far * Math.cos(tilt));
+    controls.maxDistance = 200;
+    controls.update();
+  }
+  shown = { map, L };
+  stage(null);
+}
+
+// Overhead cutaway (no `at`), or inside with the ceiling on.
+function stage(at) {
+  for (const g of world.group.children) if (g.name === 'upper') g.visible = !!at; else if (g.name === 'cap') g.visible = !at;
+  world.scene.fog.color.set('#0c0d10');
+  world.scene.fog.near = at && shown.map.underground ? 8 : 400; world.scene.fog.far = at && shown.map.underground ? 34 : 900;
+  swing(at);
+  world.draw();
+}
+
+Object.assign(window.indoors, { show, stage, swing });
+})();
