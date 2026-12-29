@@ -29,3 +29,7 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', size: 'small', era:
 - [Developer guide](docs/DEVELOPERS.md): using it in a game, offline copies, tests, adding things, licences
 - [Level format](docs/MAP-FORMAT.md): what a level contains
 - [Decisions](DECISIONS.md)
+
+## License
+
+MIT, see `LICENSE`. Bundled third-party files keep their own terms: the ambientCG surfaces and Kenney models (CC0). The [developer guide](docs/DEVELOPERS.md#licences) lists everything.

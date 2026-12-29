@@ -117,6 +117,7 @@ The play-test walks to the far end of levels with real key presses, takes the st
 
 | What | Licence |
 |---|---|
+| This project | MIT (`LICENSE`) |
 | Surfaces | CC0, from ambientCG (`public/library/SOURCES.txt`) |
 | Furniture models | Made for this project with Meshy |
 | Weapons | Made for this project with Meshy, from words alone (`art-src/arms/made.json` has the words, date and task of each) |

@@ -21,3 +21,4 @@
 - 2026-12-28: Enemies, guards, keepers and loot are always on open floor (or in a chest), never inside furniture or on stairs. `test.js` holds this.
 - 2026-12-28: Every weapon is our own, made with Meshy from words alone: no bought packs, no outside pictures, no brand names in what we ask for. This removes the licence limit above.
 - 2026-12-28: The public home is `Yonk-labs/interior-map-gen`, with a GitHub Pages site. It fetches the town (`Yonk-labs/exterior-map-gen`) when it publishes, so there is still one copy of the town's code.
+- 2026-12-28: MIT licence, the same as the town generator.
