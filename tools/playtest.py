@@ -149,6 +149,11 @@ async def main():
             await tab.click('#next'); await tab.wait_for_function(READY, timeout=20000); await tab.check('#walk'); await tab.wait_for_timeout(300)
             check(await tab.evaluate("(() => { const w = indoors.where(), [x, y] = level.players[0]; return x === level.start.x && y === level.start.y && Math.hypot(w.x - x - .5, w.z - y - .5) < .3; })()") and await tab.evaluate(marks) == 16, 'one player starts as player 1, and a new interior keeps the markers')
             await tab.evaluate("document.activeElement.blur()"); await tab.keyboard.press('Escape'); await tab.select_option('#players', '0'); await tab.select_option('#size', 'small'); await tab.wait_for_function(READY, timeout=20000)
+            # A new place chosen on the map, then a new light: Walk must not keep the old spot, which may be inside a wall there.
+            await tab.goto(f'{URL}?seed=2&kind=dungeon&size=large&walk=1'); await tab.wait_for_function(READY, timeout=20000); await tab.wait_for_timeout(200)
+            await tab.select_option('#view', 'map'); await tab.fill('#seed', '9'); await tab.dispatch_event('#seed', 'change'); await tab.select_option('#light', 'moonlight'); await tab.select_option('#view', '3d'); await tab.wait_for_function(READY, timeout=20000); await tab.wait_for_timeout(300)
+            check(await tab.evaluate("(() => { const w = indoors.where(); return level.seed === 9 && Math.hypot(w.x - level.start.x - .5, w.z - level.start.y - .5) < .3; })()"), 'a new place picked on the map starts Walk at its way in, also after a change of light')
+            await tab.goto(f'{URL}?kind=home&size=small&era=modern&seed=3'); await tab.wait_for_function(READY, timeout=20000)
             await tab.select_option('#view', 'tactical'); box = await tab.evaluate("(() => { const [x, y] = level.spawns.A[0], m = document.getElementById('map'); scrollTo(0, m.getBoundingClientRect().top + scrollY + y / level.height * m.clientHeight - 200); const r = m.getBoundingClientRect(); return [r.left + (x + .5) * r.width / level.width, r.top + (y + .5) * r.height / level.height]; })()")
             await tab.mouse.move(*box); check(await tab.evaluate("!!hover"), 'tactical hover shows line of sight')
             async with tab.expect_download() as got: await tab.click('#save')

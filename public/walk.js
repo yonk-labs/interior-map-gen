@@ -96,9 +96,9 @@
   // Call after every 3D build. `from` is the floor you came from. Leaving puts the overhead camera back where it was.
   indoors.walk = (nextMap, walking, element, from, callbacks) => {
     if (!hooks) { hooks = callbacks; el = element; hook(); }
-    const fresh = map !== nextMap, { camera, controls } = world;
+    const { camera, controls } = world;
+    if (map && ['kind', 'name', 'era', 'size', 'seed', 'level'].some(k => map[k] !== nextMap[k])) at = null; // the same place in new colours: stay put
     map = nextMap; busy = false;
-    if (fresh && from !== 'here') at = null; // 'here': same place in new colours, so stay put
     showTouch(walking);
     if (walking) {
       if (!saved || saved.size !== world.size) saved = { size: world.size, p: camera.position.clone(), t: controls.target.clone() };

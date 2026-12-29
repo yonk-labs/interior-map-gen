@@ -192,7 +192,7 @@ function build() {
 const fresh = () => { cameFrom = undefined; $('floor').value = 0; build(); };
 $('kind').onchange = $('era').onchange = () => { types(); fresh(); };
 $('name').onchange = $('size').onchange = $('seed').onchange = fresh;
-$('surface').onchange = $('light').onchange = $('art').onchange = $('quality').onchange = () => { cameFrom = indoors.where?.() ? 'here' : undefined; build(); };
+$('surface').onchange = $('light').onchange = $('art').onchange = $('quality').onchange = () => { cameFrom = undefined; build(); };
 $('floor').onchange = () => { cameFrom = undefined; build(); };
 $('view').onchange = render;
 $('grid').onchange = () => { $('grid').blur(); point(null); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.grid(level, $('grid').value); };
