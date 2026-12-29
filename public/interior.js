@@ -56,9 +56,11 @@ const SIZES = {
 };
 const SIZE_LIST = ['small', 'medium', 'large'];
 // The size of this map. Floors of one building pass o.b, so they all come out the same.
-const area = (o, d = o) => { const [a, b, c, e] = (SIZES[o.name] || SIZES[o.kind])[o.size]; return [d.int(a, b), c && d.int(c, e)]; };
+const area = (o, d = o) => { const [a, b, c, e] = (byName(SIZES, o) || SIZES[o.kind])[o.size]; return [d.int(a, b), c && d.int(c, e)]; };
 
 // What a shop sells: against the walls, in the aisles, and one-off extras.
+// Anything a named place does its own way. Unknown names are fine: they only label the level.
+const byName = (table, o) => o.kind === 'shop' && !KINDS.includes(o.name) && Object.hasOwn(table, o.name) ? table[o.name] : undefined;
 const SMITH = { wall: ['rack', 'rack', 'shelf'], aisle: ['display', 'crate'], extra: ['forge', 'anvil', 'workbench', 'barrel', 'armour'] };
 const FOOD = { wall: ['shelf'], aisle: ['produce', 'shelf', 'produce'], extra: ['barrel', 'sacks', 'crate', 'fridge'] };
 const GOODS = { wall: ['shelf'], aisle: ['shelf', 'display', 'shelf'], extra: ['barrel', 'crate', 'plant', 'cabinet'] };
@@ -274,7 +276,7 @@ function light(p, o, underground) {
 
 const LAYOUTS = {
   shop(o) {
-    const [W, H] = area(o), p = plan(W, H), stock = STOCK[o.name] || GOODS, big = o.size === 'large', more = big ? 3 : 1;
+    const [W, H] = area(o), p = plan(W, H), stock = byName(STOCK, o) || GOODS, big = o.size === 'large', more = big ? 3 : 1;
     const shop = p.room('shop', 1, 1, W - 2, H - 2), rear = o.size !== 'small' && o.chance(0.4);
     let cx, cy, back;
     if (o.size === 'small') { // one room, the counter across the back
@@ -966,7 +968,7 @@ const NEEDS = {
 function faults(p, o) {
   const bad = [], seen = p.reach(), near = q => { for (let y = q.y; y < q.y + (q.h || 1); y++) for (let x = q.x; x < q.x + (q.w || 1); x++) if (seen.has(y * p.W + x) || DIRS.some(([i, j]) => seen.has((y + j) * p.W + x + i))) return true; return false; };
   p.tiles.forEach((row, y) => row.forEach((v, x) => { if (walkable.has(v) && !seen.has(y * p.W + x)) bad.push(`cut off ${x},${y}`); }));
-  for (let [names, count] of NEEDS[o.name] || NEEDS[o.kind]) {
+  for (let [names, count] of byName(NEEDS, o) || NEEDS[o.kind]) {
     if (o.kind === 'restaurant' && o.size === 'small') count = Math.min(count, 2);
     const have = [...p.props.filter(q => names.includes(q.piece)), ...p.spots.filter(s => names.includes(s.type))];
     if (have.filter(near).length < count) bad.push(`only ${have.length} ${names[0]}`);
@@ -984,13 +986,17 @@ function faults(p, o) {
 }
 
 const UNDERGROUND = ['prison', 'dungeon', 'sewer', 'cave'];
-const known = (value, list) => list.includes(value) ? value : undefined;
+const known = (value, list) => { if (list.includes(value)) return value; if (value) console.warn(`interior: there is no "${value}"; use one of ${list.join(', ')}`); };
+// A whole number, from a number or from any text such as 'door-12'.
+const whole = seed => Number.isFinite(+seed) && seed !== '' ? Math.trunc(+seed) : Math.floor(dice(seed).rand() * 1e9);
 
 // kind, era, size and name (Blacksmith, Diner...) are optional: the seed picks what is left out.
+const STANDING = ['enemy', 'guard', 'keeper', 'shooter'];
 function interior({ kind, era, size, seed = 1, level = 0, name } = {}) {
-  seed = Number.isFinite(+seed) ? Math.trunc(+seed) : 1;
+  seed = whole(seed);
   const top = dice(seed, 'place'); // anything not asked for is picked from the seed
-  kind = known(kind, KINDS) || top.pick(KINDS);
+  const sold = Object.keys(NAMES).filter(k => Object.values(NAMES[k]).flat().includes(name)); // a name alone is enough to say what kind of place it is
+  kind = known(kind, KINDS) || top.pick(sold.length ? sold : KINDS);
   const eras = ERA_LIST.filter(e => NAMES[kind]?.[e]?.includes(name)); // a named place belongs to its own eras
   era = known(era, ERA_LIST) || top.pick(eras.length ? eras : ERA_LIST);
   size = known(size, SIZE_LIST) || (kind === 'prison' && era === 'west' ? 'small' : top.pick(SIZE_LIST)); // a frontier jail is a small one
@@ -1001,7 +1007,7 @@ function interior({ kind, era, size, seed = 1, level = 0, name } = {}) {
   for (let attempt = 0; attempt < 200; attempt++) {
     // o.b gives the same answers on every floor (building size, stairs); the rest differ per floor.
     const o = { ...dice(seed, kind, era, size, level, attempt), b: dice(seed, kind, era, size, 'building', attempt >> 4), kind, era, size, name, level, levels };
-    const p = (LAYOUTS[name] || LAYOUTS[kind])(o);
+    const p = (byName(LAYOUTS, o) || LAYOUTS[kind])(o);
     if (!p || !p.start || faults(p, o).length) continue;
     light(p, o, UNDERGROUND.includes(kind));
     if (kind === 'prison') light(p, o, false);
@@ -1011,6 +1017,14 @@ function interior({ kind, era, size, seed = 1, level = 0, name } = {}) {
       return stands().slice(0, n);
     };
     const all = p.reach().line.map(n => ({ x: n % W, y: Math.floor(n / W) })), far = all.filter(c => p.at(c.x, c.y) === t.FLOOR && !p.exits.some(e => e.x === c.x && e.y === c.y)).reduce((a, c) => Math.hypot(c.x - p.start.x, c.y - p.start.y) > Math.hypot(a.x - p.start.x, a.y - p.start.y) ? c : a, p.start);
+    // Whoever stands, and loot outside a chest, moves off boulders, tables and stairs to the nearest open floor. Chairs and beds keep their spots.
+    const on = (s, names) => p.props.some(q => names.includes(q.piece) && s.x >= q.x && s.x < q.x + q.w && s.y >= q.y && s.y < q.y + q.h);
+    const free = new Set(all.filter(c => p.at(c.x, c.y) !== t.DOOR && !on(c, ['stairsup', 'stairsdown'])).map(c => c.y * W + c.x));
+    const clear = all.filter(c => p.at(c.x, c.y) === t.FLOOR && free.has(c.y * W + c.x) && !p.exits.some(e => e.x === c.x && e.y === c.y));
+    for (const s of p.spots) if ((STANDING.includes(s.type) || (s.type === 'boss' && UNDERGROUND.includes(kind)) || (s.type === 'loot' && !on(s, ['chest']))) && !free.has(s.y * W + s.x)) {
+      const taken = new Set(p.spots.map(q => q.y * W + q.x)), to = clear.filter(c => !taken.has(c.y * W + c.x)).reduce((a, c) => Math.hypot(c.x - s.x, c.y - s.y) < Math.hypot(a.x - s.x, a.y - s.y) ? c : a);
+      s.x = to.x; s.y = to.y;
+    }
     return { seed, era, kind, size, name, level, levels, attempt, underground: UNDERGROUND.includes(kind), width: W, height: p.H, tiles: p.tiles, buildings: [], rooms: p.rooms, props: p.props, exits: p.exits, spots: p.spots, start: p.start,
       spawns: { A: near(p.start, 4), B: near(far, 4) } };
   }

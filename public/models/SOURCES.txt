@@ -1,0 +1,9 @@
+bar*, bench*, chair*, counter*, shelf*, table*.glb, low/   Meshy AI, made for this project; reduced by tools/props.py
+goods.json, goods-low.json                                 built by tools/goods.py from:
+  every gun, sword, axe, bow, shield* and grenade   Meshy AI, made for this project from words alone by tools/arms.py;
+                                              art-src/arms/made.json lists the words, date and task of each
+  food, garden tools, bucket                  Kenney Food Kit, Survival Kit (kenney.nl), CC0
+  everything else (* and the heater shield)   drawn from outlines in tools/goods.py
+Models made on a paid Meshy plan belong to whoever made them, with no credit needed:
+https://help.meshy.ai/en/articles/9992001-can-i-use-meshy-assets-commercially-license-copyright-explained
+Nothing here comes from a bought pack.

@@ -59,7 +59,13 @@ for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for 
     // You arrive with something to look at, and both sides have somewhere to stand.
     for (const { stand } of exits) for (let n = 1; n <= 4; n++) assert(![T.WALL, T.TREE, T.DOOR].includes(tiles[stand.y + DIRS[stand.turn][1] * n][stand.x + DIRS[stand.turn][0] * n]), `${id}: blocked view`);
     for (const side of ['A', 'B']) { assert.strictEqual(spawns[side].length, 4, `${id}: spawn ${side}`); for (const [x, y] of spawns[side]) assert(seen.has(y * W + x), `${id}: bad spawn`); }
-    for (const s of spots) assert(tiles[s.y][s.x] !== T.WALL, `${id}: ${s.type} in a wall`);
+    for (const s of spots) {
+      assert(tiles[s.y][s.x] !== T.WALL, `${id}: ${s.type} in a wall`);
+      if (['enemy', 'guard', 'keeper', 'shooter'].includes(s.type) || (s.type === 'boss' && map.underground) || s.type === 'loot') {
+        const under = props.filter(q => ['chest', 'stairsup', 'stairsdown'].includes(q.piece) && s.x >= q.x && s.x < q.x + q.w && s.y >= q.y && s.y < q.y + q.h).map(q => q.piece);
+        assert(s.type === 'loot' && under.includes('chest') || seen.has(s.y * W + s.x) && !under.length, `${id}: ${s.type} stuck at ${s.x},${s.y} ${under}`);
+      }
+    }
     assert(exits.some(e => e.to === (level ? level - 1 : 'out')), `${id}: no way back`);
     if (level < levels - 1) assert(exits.some(e => e.to === level + 1), `${id}: no way on`);
     const lamps = props.filter(q => ['lamp', 'sconce', 'campfire'].includes(q.piece));
@@ -120,8 +126,23 @@ console.log(`general    ${mix.size} of 81 kind and era pairs in 400 random seeds
 
 // (A stove counts as low: only its thin chimney goes higher.)
 // Every piece can be drawn in every look, stays on its own squares, and names only surfaces that exist.
-const { DRAW } = require('./public/pieces.js'), { look, SURFACES, LAMPS } = require('./public/looks.js');
+// Odd requests: text seeds differ, a name alone picks the right place, and a stray name never breaks or changes the layout.
+{
+  const warn = console.warn, a = interior({ kind: 'shop', seed: 'door-12' }), b = interior({ kind: 'shop', seed: 'door-99' }); console.warn = () => {};
+  assert.notDeepStrictEqual(a.tiles, b.tiles); assert.deepStrictEqual(interior({ kind: 'shop', seed: 'door-12' }), a); assert.deepStrictEqual(interior({ kind: a.kind, seed: a.seed }), a, 'the seed handed back rebuilds it');
+  for (let seed = 1; seed < 41; seed++) assert.strictEqual(interior({ name: 'Gun Range', seed }).kind, 'shop');
+  for (const name of ['constructor', '__proto__', 'dungeon', 'Bob\'s']) { const m = interior({ kind: 'shop', name, seed: 3, size: 'small' }); assert(m.width < 20 && m.name === name, name); }
+  for (const seed of [-4, 1.5, 1e15, NaN, Infinity, null, '', undefined]) assert(Number.isInteger(interior({ kind: 'home', seed }).seed));
+  assert(interior({ kind: 'nope', era: 'nope', size: 'nope', level: 99 }).tiles); console.warn = warn;
+}
+const { DRAW, STOCK } = require('./public/pieces.js'), { look, SURFACES, LAMPS } = require('./public/looks.js');
 const library = require('./public/library/library.json'), town = require('fs').readdirSync(__dirname + '/public/textures').join(' ');
+// Every weapon is one we made ourselves: tools/arms.py writes down how, and the converter reads no other weapon models.
+const fs = require('fs'), arms = require('./art-src/arms/made.json'), converter = fs.readFileSync(`${__dirname}/tools/goods.py`, 'utf8');
+for (const [n, m] of Object.entries(arms)) assert(m.task && m.prompt && fs.existsSync(`${__dirname}/art-src/arms/${n}.glb`), `${n}: nothing says how it was made`);
+assert.deepStrictEqual([...converter.matchAll(/^([A-Z]+) = '([^']*%s[^']*)'/gm)].map(m => m[1]), ['KENNEY', 'ARMS'], 'goods come from Kenney (CC0) and our own weapons only');
+const goods = require('./public/models/goods.json'), simple = require('./public/models/goods-low.json'), hung = new Set(), size = name => { assert(goods[name], `no ${name} in goods.json`); return [0, 1, 2].map(k => { let lo = 1e9, hi = -1e9; for (let i = k; i < goods[name].v.length; i += 3) { lo = Math.min(lo, goods[name].v[i]); hi = Math.max(hi, goods[name].v[i]); } return (hi - lo) / 1000; }); }, measured = {};
+assert.deepStrictEqual(Object.keys(goods), Object.keys(simple), 'the same goods at both detail levels');
 const missing = new Set(), use = (id, [m, tint]) => {
   assert(/^#[0-9a-f]{3,6}$/i.test(tint), `${id}: bad tint ${m} ${tint}`);
   if (!library[m] && !['glow', 'fire', 'paint', 'leaf', 'checker', 'glass'].includes(m) && !town.includes(m)) missing.add(m);
@@ -132,23 +153,31 @@ const looksTried = [...['shop', 'prison', 'dungeon', 'sewer', 'cave'].flatMap(k 
 for (const [kind, era, pick] of looksTried) {
   const L = look(kind, era, pick), of = `${kind}/${era}/${pick.surface || pick.light || ''}`;
   for (const part of ['wall', 'floor', 'ceil', 'trim', 'dado', 'dark']) if (L[part]) use(`${of} ${part}`, L[part]);
-  for (const piece in DRAW) {
+  for (const piece in DRAW) for (const few of [false, true]) {
     const [w, d, type] = PIECES[piece], id = `${piece} in ${of}`, solid = type === 'low' || type === 'tall';
     let n = 7;
     const point = (x, y, z) => {
       assert([x, y, z].every(Number.isFinite), `${id}: not a number`);
       if (solid) assert(Math.abs(x) < w / 2 + 0.1 && Math.abs(z) < d / 2 + 0.1 && !(type === 'low' && y > 1.45 && piece !== 'stove'), `${id}: sticks out at ${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}`);
     };
-    DRAW[piece]({
+    for (const draw of piece === 'shelf' && ['fifties', 'nineties'].includes(era) ? [DRAW.shelf, ...Object.values(STOCK)] : [DRAW[piece]]) draw({
       L, era, glow: L.light, name: pick.name || 'Sample', level: { kind, underground: kind !== 'shop' && kind !== 'prison' }, r: () => (n = n * 16807 % 2147483647) / 2147483647,
       geo: new Proxy({}, { get: (_, k) => k }),
       box: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },
       shape: (m, t, g, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b / 2, z + c / 2); },
       tube: (m, t, a, b) => { use(id, [m, t]); point(...a); point(...b); }, spike: (m, t, a, b) => { use(id, [m, t]); point(...a); point(...b); },
       leaf: (t, a, b) => { use(id, ['leaf', t]); point(...a); point(...b); },
+      few, walled: n % 2 > 0, size: name => measured[name] ||= size(name),
+      good: (name, x, y, z, { tint = '#ffffff', yaw = 0, roll = 0, pitch = 0, size: k = 1 } = {}) => {
+        const [w2, h2, d2] = (measured[name] ||= size(name)).map(v => v * k); hung.add(name); use(id, ['paint', tint]); assert([yaw, roll, pitch, k].every(Number.isFinite), `${id}: bad turn for ${name}`);
+        for (const a of [-w2 / 2, w2 / 2]) for (const b of [0, h2]) for (const c of [-d2 / 2, d2 / 2]) { // the corners of its box, rolled, then pitched, then turned
+          const x1 = a * Math.cos(roll) - b * Math.sin(roll), y1 = a * Math.sin(roll) + b * Math.cos(roll), y2 = y1 * Math.cos(pitch) - c * Math.sin(pitch), z2 = y1 * Math.sin(pitch) + c * Math.cos(pitch);
+          point(x + x1 * Math.cos(yaw) + z2 * Math.sin(yaw), y + y2, z - x1 * Math.sin(yaw) + z2 * Math.cos(yaw)); assert(y + y2 > -0.02, `${id}: ${name} sinks into the floor`);
+        }
+      },
     });
   }
 }
 assert.deepStrictEqual([...missing], [], 'surfaces that do not exist');
 for (const name in library) for (const f of ['color.jpg', 'normal.jpg', 'orm.jpg', 'ball.jpg', ...(library[name][4]?.glow ? ['glow.jpg'] : [])]) assert(require('fs').existsSync(`${__dirname}/public/library/${name}/${f}`), `${name}: no ${f}`);
-console.log(`looks      ${Object.keys(DRAW).length} pieces drawn in ${looksTried.length} looks · ${Object.keys(library).length} surfaces complete`);
+console.log(`looks      ${Object.keys(DRAW).length} pieces drawn in ${looksTried.length} looks · ${hung.size} of ${Object.keys(goods).length} goods used · ${Object.keys(library).length} surfaces complete`);

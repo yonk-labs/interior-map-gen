@@ -138,7 +138,38 @@ async def main():
             check((await got.value).suggested_filename.endswith('.json'), 'Export JSON downloads a file')
             await browser.close()
 
-        jobs = [controls(), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11),
+        async def quality():
+            browser = await p.chromium.launch(args=['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'])
+            outside = []
+            async def local(route):
+                if '127.0.0.1' in route.request.url or 'localhost' in route.request.url or route.request.url.startswith(('data:', 'blob:')): await route.continue_()
+                else: outside.append(route.request.url); await route.abort()
+            count = "(() => { let goods = 0; world.group.traverse(o => { if (o.isLOD) goods += o.levels[0].object.count; }); return { goods, drawn: world.renderer.info.render.triangles }; })()"
+            async def opened(query, path='', **device):
+                context = await browser.new_context(**device); await context.route('**/*', local); tab = await context.new_page(); await tab.goto(URL + path + query); return tab
+            tab = await opened('?kind=shop&name=Hardware%20Store&era=modern&size=medium&seed=4'); await tab.wait_for_function(READY); seen = {}
+            camera = "JSON.stringify([world.camera.position, world.camera.quaternion])"; before = await tab.evaluate(camera)
+            for level in ('high', 'medium', 'low', 'high'):
+                await tab.select_option('#quality', level); await tab.wait_for_function(READY); await tab.wait_for_timeout(200); now = await tab.evaluate(count)
+                check(seen.setdefault(level, now) == now and 'failed' not in await tab.inner_text('#info'), f'{level} quality builds, and the same each time {now}')
+            check(seen['high']['drawn'] > seen['medium']['drawn'] > seen['low']['drawn'] and seen['high']['goods'] == seen['medium']['goods'] > seen['low']['goods'], 'each quality step is lighter, and only low has fewer goods')
+            check(before == await tab.evaluate(camera), 'changing quality leaves the camera alone')
+            phone = await opened('?kind=shop&name=Hardware%20Store&era=modern&size=medium&seed=4', viewport={'width': 390, 'height': 780}, has_touch=True, is_mobile=True); await phone.wait_for_function(READY)
+            check((await phone.evaluate(count))['goods'] == seen['low']['goods'], 'a phone gets low quality on Auto')
+            await phone.check('#walk'); await phone.wait_for_selector('#stick'); hand = await phone.context.new_cdp_session(phone); box = await phone.locator('#stick').bounding_box(); x, y = box['x'] + 60, box['y'] + 60
+            began = await phone.evaluate("indoors.where()"); await hand.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]}); await hand.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x, 'y': y - 50}]}); await phone.wait_for_timeout(700)
+            await hand.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); await phone.wait_for_timeout(100); ended = await phone.evaluate("indoors.where()"); await phone.wait_for_timeout(200)
+            check(abs(ended['x'] - began['x']) + abs(ended['z'] - began['z']) > 0.8 and ended == await phone.evaluate("indoors.where()"), 'on a phone the thumb stick walks, and letting go stops')
+            await phone.screenshot(path=sys.argv[2]) if len(sys.argv) > 2 else None
+            await hand.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': 200, 'y': 300}]}); await hand.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': 260, 'y': 300}]}); await hand.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+            check(abs((await phone.evaluate("indoors.where()"))['yaw'] - ended['yaw']) > 0.1, 'dragging on a phone looks around'); await phone.click('#leave'); check(await phone.is_visible('nav') and not await phone.is_checked('#walk'), 'Leave walk brings the controls back')
+            library = await opened('?surface=lava', 'library.html'); await library.wait_for_function("!!window.world?.group || (typeof world !== 'undefined' && !!world?.group)")
+            check(not outside, f'nothing is fetched from the internet {outside[:3]}')
+            alone = await browser.new_page(); await alone.route('**/houses/**', lambda r: r.fulfill(status=404, body='')); await alone.goto(URL)
+            check('houses' in await alone.inner_text('body') and 'git clone' in await alone.inner_text('body'), 'without the houses project, the page says what to do')
+            await browser.close()
+
+        jobs = [controls(), quality(), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11),
                 cross('shop', 'small', 'west', 4), cross('shop', 'medium', 'modern', 4, 'Gun Range'), cross('shop', 'large', 'modern', 4, 'Hardware Store'), cross('restaurant', 'large', 'fifties', 2), cross('prison', 'large', 'modern', 4), cross('sewer', 'medium', 'modern', 3), explore('dungeon', 'large', 'medieval', 6)]
         for r in await asyncio.gather(*map(taking_turns, jobs), return_exceptions=True):
             if isinstance(r, Exception): problems.append(f'{type(r).__name__}: {str(r)[:300]}')

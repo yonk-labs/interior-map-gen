@@ -14,3 +14,9 @@
 - 2026-12-28: Offices and other buildings can be large, because these are places to battle, walk, shop and live in. Big floors are split by walls, pillars or shelves so a fight has cover, and no room is left empty (`test.js` checks that).
 - 2026-12-28: Modern shops gained a Weapons Shop, a Hardware Store and a Gun Range. The range is a shop type with its own layout and sizes (looked up by name before kind).
 - 2026-12-28: Matt asked for a visible grid, squares or hexes, with coordinates. The level stays a square map; hexes are laid over it, one square across, each belonging to the square under its middle.
+- 2026-12-28: Shelves, walls and displays hold real goods from `public/models/goods.json` (made by `tools/goods.py` from Kenney's CC0 kits, two bought weapon packs, and outlines). The bought packs may be used in a game but not passed on, so the repository stays private while they are in it. (Replaced the same day, see below.)
+- 2026-12-28: Quality is Auto, High, Medium or Low, with the town's names and the town's own switch. High stays the default on a computer; Auto picks Low on touch screens.
+- 2026-12-28: Works offline: three.js is the town's local copy, not a CDN's, and `cp -rL public` makes a folder that stands alone.
+- 2026-12-28: A seed can be any text, such as a door's id. A type name alone picks the right kind of place.
+- 2026-12-28: Enemies, guards, keepers and loot are always on open floor (or in a chest), never inside furniture or on stairs. `test.js` holds this.
+- 2026-12-28: Every weapon is our own, made with Meshy from words alone: no bought packs, no outside pictures, no brand names in what we ask for. This removes the licence limit above.

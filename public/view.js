@@ -15,7 +15,7 @@ const BACK = { shelf: 0.23, bookcase: 0.25, rack: 0.12, bench: 0.28, cabinet: 0.
 const noise = (x, y, z = 0) => { const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); };
 
 // Unit shapes, ready turned four ways. Cylinders stand up, `disc` and `wheel` face the front, `long` lies along x.
-let shapes, stock; // stock: library/library.json
+let shapes, stock, goods = {}; // stock: library/library.json. goods: models/goods.json, and goods-low.json as goods.low
 function makeShapes(THREE) {
   const cylinder = (...a) => new THREE.CylinderGeometry(0.5, 0.5, 1, ...a), ring = new THREE.TorusGeometry(0.5, 0.045, 5, 18);
   const all = {
@@ -32,7 +32,10 @@ function painter(B, L, map, p, back = 0) {
   let n = map.seed * 31 + p.x * 131 + p.y * 977 + 1;
   const q = {
     L, glow: (p.x + p.y) % 2 && L.second || L.light, era: map.era, name: map.name, // neon alternates between two colours
-    level: map, geo: shapes, walled: back > 0,
+    level: map, geo: shapes, walled: back > 0, few: L.quality === 'low',
+    // Something from models/goods.json, standing at x, y, z. roll turns it like a clock hand, pitch tips it forwards.
+    good(name, x, y, z, { tint = '#c8b48c', yaw = 0, roll = 0, pitch = 0, size = 1 } = {}) { (B.goods ||= []).push({ name, tint, at: at([x, y, z]), yaw: p.turn * Math.PI / 2 + yaw, roll, pitch, size }); },
+    size: name => measure(goods.high[name]),
     r: () => noise(n++, 3.7),
     box(mat, tint, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.box(mat, tint, a, y, b, odd ? d : w, h, odd ? w : d); },
     shape(mat, tint, geometry, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.shape(mat, tint, geometry[p.turn], a, y, b, odd ? d : w, h, odd ? w : d); },
@@ -125,6 +128,7 @@ function bake(THREE, group, light) {
 // stored lamps, through the same shading three.js uses for real lights, so bumps, gloss and metal respond to it.
 // Source: https://github.com/mrdoob/three.js/blob/r188/src/renderers/shaders/ShaderChunk/lights_fragment_begin.glsl.js
 const surfaces = new Map(), pending = [];
+let plain = false; // medium and low quality: colour textures only
 function lampLit(material) {
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'attribute vec3 litSoft, litLamp, litFrom; varying vec3 vSoft, vLamp, vFrom;\n' + shader.vertexShader
@@ -139,7 +143,8 @@ function lampLit(material) {
   return material;
 }
 const surface = { get(name) {
-  if (surfaces.has(name)) return surfaces.get(name);
+  const id = plain ? name + ' plain' : name;
+  if (surfaces.has(id)) return surfaces.get(id);
   const { THREE, materials, renderer } = world;
   let made;
   if (stock[name]) {
@@ -151,8 +156,8 @@ const surface = { get(name) {
       if (colour) t.colorSpace = THREE.SRGBColorSpace;
       return t;
     };
-    const orm = texture('orm');
-    made = new THREE.MeshStandardMaterial({ map: texture('color', true), normalMap: texture('normal'), aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: options.metal ? 1 : 0, vertexColors: true, side: THREE.DoubleSide });
+    const orm = plain ? null : texture('orm');
+    made = plain ? new THREE.MeshStandardMaterial({ map: texture('color', true), roughness: 0.85, vertexColors: true, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map: texture('color', true), normalMap: texture('normal'), aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: options.metal ? 1 : 0, vertexColors: true, side: THREE.DoubleSide });
     if (options.glow) Object.assign(made, { emissiveMap: texture('glow', true), emissive: new THREE.Color('#ffffff'), emissiveIntensity: options.glow });
     lampLit(made);
   } else {
@@ -161,7 +166,7 @@ const surface = { get(name) {
     if (made.isMeshStandardMaterial) lampLit(made);
   }
   made.name = name;
-  surfaces.set(name, made);
+  surfaces.set(id, made);
   return made;
 } };
 
@@ -321,22 +326,92 @@ function swing(at) {
   }
 }
 
+const json = file => fetch(file).then(r => { if (!r.ok) throw new Error(`${file} is missing`); return r.json(); });
 async function prepare(el) {
-  [world, stock] = await Promise.all([loading ||= setup(el), stock || fetch('library/library.json').then(r => r.json())]);
+  [world, stock, goods.high, goods.low] = await Promise.all([loading ||= setup(el), stock || json('library/library.json'), goods.high || json('models/goods.json'), goods.low || json('models/goods-low.json')]);
   shapes ||= makeShapes(world.THREE);
 }
 
-// `own` replaces parts of the era's look, for the surface library's sample room.
+const measured = new Map();
+function measure(g) { // [width, height, depth] in squares
+  if (!measured.has(g)) measured.set(g, [0, 1, 2].map(k => { const v = g.v.filter((_, i) => i % 3 === k); return (Math.max(...v) - Math.min(...v)) / 1000; }));
+  return measured.get(g);
+}
+// The same thing seen from across a hall: a box in its main colour. Long thin things keep their shape.
+function crude(name) {
+  const g = goods.low[name], [w, h, d] = measure(g), [x, y, z] = [w * 440, h * 960, d * 440];
+  if (Math.min(w, h, d) < Math.max(w, h, d) * 0.3 || g.f.reduce((n, f) => n + f.length, 0) < 100) return g;
+  return { v: [-x, 0, -z, x, 0, -z, x, 0, z, -x, 0, z, -x, y, -z, x, y, -z, x, y, z, -x, y, z], f: [[g.f.reduce((a, b) => b.length > a.length ? b : a)[0], 4, 7, 6, 4, 6, 5, 3, 2, 6, 3, 6, 7, 2, 1, 5, 2, 5, 6, 1, 0, 4, 1, 4, 5, 0, 3, 7, 0, 7, 4]] };
+}
+// One thing as triangles with flat colours. part.x: takes the copy's own tint, part.y: metal.
+const cut = new Map();
+function goodShape(THREE, name, set) {
+  const id = set + name; if (cut.has(id)) return cut.get(id);
+  const { v, f } = set === 'far' ? crude(name) : goods[set][name], n = f.reduce((sum, g) => sum + g.length - 1, 0), at = new Float32Array(n * 3), colour = new Float32Array(n * 3), part = new Float32Array(n * 2), c = new THREE.Color();
+  let i = 0;
+  for (const [hex, ...corners] of f) {
+    c.set(hex === 'T' ? '#ffffff' : hex.replace('*', ''));
+    for (const k of corners) { at.set([v[k * 3] / 1000, v[k * 3 + 1] / 1000, v[k * 3 + 2] / 1000], i * 3); colour.set([c.r, c.g, c.b], i * 3); part.set([hex === 'T' ? 1 : 0, hex[0] === '*' ? 1 : 0], i * 2); i++; }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setAttribute('color', new THREE.BufferAttribute(colour, 3)); g.setAttribute('part', new THREE.BufferAttribute(part, 2));
+  g.computeVertexNormals();
+  cut.set(id, g);
+  return g;
+}
+function goodsMaterial(THREE) {
+  if (surfaces.has('goods')) return surfaces.get('goods');
+  const made = lampLit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide })), lamps = made.onBeforeCompile;
+  made.onBeforeCompile = shader => {
+    lamps(shader);
+    shader.vertexShader = 'attribute vec2 part; attribute vec3 tint; varying float vMetal;\n' + shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n vColor.rgb = mix( vColor.rgb, tint, part.x ); vMetal = part.y;');
+    shader.fragmentShader = 'varying float vMetal;\n' + shader.fragmentShader.replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = 0.7 * vMetal; roughnessFactor = mix( roughnessFactor, 0.36, vMetal );');
+  };
+  made.name = 'goods';
+  surfaces.set('goods', made);
+  return made;
+}
+// Everything on shelves and walls: one instanced mesh for each thing in each block of squares, so what is behind you
+// is skipped. Blocks further off switch to simpler shapes.
+function lay(THREE, list = [], light, quality) {
+  const groups = new Map(), pose = new THREE.Object3D(), c = new THREE.Color(), block = 12, steps = { high: [['high', 0], ['low', 13], ['far', 26]], medium: [['low', 0], ['far', 20]], low: [['low', 0], ['far', 12]] }[quality], material = goodsMaterial(THREE);
+  for (const g of list) { const id = `${g.name} ${Math.floor(g.at[0] / block)} ${Math.floor(g.at[2] / block)}`; groups.has(id) ? groups.get(id).push(g) : groups.set(id, [g]); }
+  return [...groups.values()].map(same => {
+    const n = same.length, data = new Float32Array(n * 9), tints = new Float32Array(n * 3), middle = [same[0].at[0], same[0].at[2]].map(v => (Math.floor(v / block) + 0.5) * block);
+    const place = new THREE.InstancedBufferAttribute(new Float32Array(n * 16), 16), tint = new THREE.InstancedBufferAttribute(tints, 3);
+    same.forEach((g, i) => {
+      pose.position.set(g.at[0] - middle[0], g.at[1], g.at[2] - middle[1]); pose.rotation.set(g.pitch, g.yaw, g.roll, 'YXZ'); pose.scale.setScalar(g.size); pose.updateMatrix(); pose.matrix.toArray(place.array, i * 16);
+      c.set(g.tint); tints.set([c.r, c.g, c.b], i * 3);
+      light(g.at[0], g.at[1] + 0.1, g.at[2], 0, 0, 0, data, i * 9);
+    });
+    const lod = new THREE.LOD(); lod.position.set(middle[0], 0, middle[1]);
+    for (const [set, from] of steps) {
+      const source = goodShape(THREE, same[0].name, set), geometry = new THREE.BufferGeometry();
+      for (const k in source.attributes) geometry.setAttribute(k, source.attributes[k]);
+      geometry.setAttribute('tint', tint); lit(THREE, geometry, data, true);
+      const mesh = Object.assign(new THREE.InstancedMesh(geometry, material, n), { instanceMatrix: place, name: same[0].name }); mesh.computeBoundingSphere();
+      lod.addLevel(mesh, from);
+    }
+    return lod;
+  });
+}
+
+// `own` replaces parts of the era's look, and sets `quality`: 'high' (the default), 'medium' (colour textures only and
+// simple models) or 'low' (also fewer goods and a shorter view, for phones).
 async function show(el, map, own) {
   const turn = ++latest;
   await prepare(el);
-  const { THREE, scene } = world, L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), wanted = new Map(), modelled = new Set();
-  for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, noise(p.x, p.y, map.seed)); if (m) { modelled.add(p); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
+  const { THREE, scene } = world, L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), quality = ['low', 'medium'].includes(L.quality) ? L.quality : 'high', wanted = new Map(), modelled = new Map();
+  const against = p => { const a = p.turn * Math.PI / 2; return map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL; }; // its back to a wall
+  for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, noise(p.x, p.y, map.seed), !against(p)); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
+  L.quality = quality;
+  await world.quality(quality); // the town's own switch: model folder, sharpness, shared textures
   for (const name of wanted.keys()) PROPS[name] ||= [1, 0.7];
   await Promise.all([...wanted.keys()].map(world.load));
   // An indoor square is half a town square, so textures cover twice as many squares.
   const outdoors = { ...SCALE }, group = new THREE.Group(), leaves = [];
   const finish = (B, name) => Object.assign(B.build(), { name });
+  plain = quality !== 'high';
   try {
     for (const k in SCALE) SCALE[k] *= 1.7;
     for (const k in stock) SCALE[k] = stock[k][3];
@@ -344,12 +419,11 @@ async function show(el, map, own) {
     shell(map, L, base, upper, cap);
     const deep = caverns(map), rocky = { ...L, rough: true, stone: L.den?.wall || L.stone }; // furniture in a cavern is drawn as it is in a cave
     for (const p of map.props) {
-      if (modelled.has(p)) continue;
-      const type = indoors.PIECES[p.piece][2], [dx, dz] = [[0, -1], [-1, 0], [0, 1], [1, 0]][p.turn];
-      const behind = BACK[p.piece] && map.tiles[Math.floor(p.y + p.h / 2 + dz * 0.8)]?.[Math.floor(p.x + p.w / 2 + dx * 0.8)] === T.WALL;
-      pieces.DRAW[p.piece](painter(type === 'wall' || type === 'ceiling' ? upper : base, deep[p.y * map.width + p.x] ? rocky : L, map, p, behind ? BACK[p.piece] : 0));
+      const bare = modelled.has(p), draw = bare ? pieces.STOCK[modelled.get(p)] : pieces.DRAW[p.piece]; if (!draw) continue;
+      const type = indoors.PIECES[p.piece][2], behind = BACK[p.piece] && against(p);
+      draw(painter(type === 'wall' || type === 'ceiling' ? upper : base, deep[p.y * map.width + p.x] ? rocky : L, map, p, behind ? BACK[p.piece] * (bare ? 0.8 : 1) : 0));
     }
-    group.add(bake(THREE, finish(base, 'base'), light), bake(THREE, finish(upper, 'upper'), light), finish(cap, 'cap'));
+    group.add(...[[base, 'base'], [upper, 'upper']].map(([B, name]) => { const g = bake(THREE, finish(B, name), light), things = lay(THREE, B.goods, light, quality); if (things.length) g.add(...things); return g; }), finish(cap, 'cap'));
 
     // Door leaves, one shape per kind.
     const kinds = {};
@@ -379,14 +453,14 @@ async function show(el, map, own) {
   // The Meshy models: one instanced mesh each.
   const pose = new THREE.Object3D();
   for (const [name, list] of wanted) {
-    const source = world.models[name], geometry = new THREE.BufferGeometry(), data = new Float32Array(list.length * 9), id = 'model ' + name;
+    const source = world.models[name], geometry = new THREE.BufferGeometry(), data = new Float32Array(list.length * 9), id = `model ${name} ${plain}`;
     if (!surfaces.has(id)) surfaces.set(id, lampLit(source.material.clone()));
     geometry.index = source.geometry.index;
     for (const k in source.geometry.attributes) geometry.setAttribute(k, source.geometry.attributes[k]);
     lit(THREE, geometry, data, true);
     const mesh = new THREE.InstancedMesh(geometry, surfaces.get(id), list.length);
     list.forEach((p, i) => {
-      const [, w, tall = 1, deep = 1] = p.model, a = p.turn * Math.PI / 2, back = BACK[p.piece] && map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL ? BACK[p.piece] * 0.8 : 0;
+      const [, w, tall = 1, deep = 1] = p.model, a = p.turn * Math.PI / 2, back = BACK[p.piece] && against(p) ? BACK[p.piece] * 0.8 : 0;
       const x = p.x + p.w / 2 - Math.sin(a) * back, z = p.y + p.h / 2 - Math.cos(a) * back;
       pose.position.set(x, 0, z); pose.rotation.y = a; pose.scale.set(w, w * tall, w * deep); pose.updateMatrix();
       mesh.setMatrixAt(i, pose.matrix);
@@ -425,7 +499,8 @@ async function show(el, map, own) {
 function stage(at) {
   for (const g of world.group.children) if (g.name === 'upper') g.visible = !!at; else if (g.name === 'cap') g.visible = !at;
   world.scene.fog.color.set('#0c0d10');
-  world.scene.fog.near = at && shown.map.underground ? 8 : 400; world.scene.fog.far = at && shown.map.underground ? 34 : 900;
+  world.scene.fog.near = at && shown.map.underground ? 8 : 400; world.scene.fog.far = at && shown.map.underground ? (shown.L.quality === 'low' ? 24 : 34) : 900;
+  world.camera.far = at ? world.scene.fog.far + 1 : 2000; world.camera.updateProjectionMatrix(); // nothing past the fog is drawn
   swing(at);
   world.draw();
 }

@@ -28,8 +28,8 @@
 </main>
 <script type="importmap">
 {"imports":{
-  "three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
-  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+  "three":"./houses/vendor/three/three.module.min.js",
+  "three/addons/":"./houses/vendor/three/addons/"
 }}
 </script>
 <script src="houses/town.js"></script>
@@ -41,6 +41,7 @@
 <script src="looks.js"></script>
 <script src="pieces.js"></script>
 <script src="view.js"></script>
+<script>if (typeof T === 'undefined' || !window.indoors) document.body.innerHTML = '<p style="padding:2rem;font:1.1rem system-ui">This page uses files from the town generator. Put the <b>houses</b> project next to this folder (git clone git@github.com:TheYonk/houses.git ../houses) and reload.</p>';</script>
 <script>
 const $ = id => document.getElementById(id);
 let library, chosen = 'lavacrust', placed = false;

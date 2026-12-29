@@ -12,7 +12,9 @@
 
   const keys = new Set(), MOVES = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
   let map, el, at, on = false, saved, pitch = 0, last = 0, hooks, busy = false;
-  const live = () => on && !el.hidden && !busy;
+  const stick = { x: 0, y: 0 }; // touch thumb stick, -1..1
+  let pad, knob, way;
+  const live = () => on && !el.hidden && !busy, moving = () => keys.size || stick.x || stick.y;
 
   function look() {
     const c = world.camera, flat = Math.cos(pitch);
@@ -22,15 +24,15 @@
     world.draw();
   }
 
-  // Runs only while a movement key is held.
+  // Runs only while a movement key or the thumb stick is held.
   function step(now) {
-    if (!live() || !keys.size) { last = 0; return; }
+    if (!live() || !moving()) { last = 0; return; }
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
     last = now;
     const held = (...k) => k.some(n => keys.has(n)) ? 1 : 0;
     at.yaw += (held('arrowleft') - held('arrowright')) * 2.2 * dt;
-    const f = held('w', 'arrowup') - held('s', 'arrowdown'), s = held('d') - held('a');
-    const v = SPEED * (held('shift') ? 2 : 1) * dt / (Math.hypot(f, s) || 1);
+    const f = held('w', 'arrowup') - held('s', 'arrowdown') - stick.y, s = held('d') - held('a') + stick.x;
+    const v = SPEED * (held('shift') ? 2 : 1) * dt / Math.max(1, Math.hypot(f, s)); // a half-pushed stick walks slowly
     const dx = (Math.sin(at.yaw) * f - Math.cos(at.yaw) * s) * v, dz = (Math.cos(at.yaw) * f + Math.sin(at.yaw) * s) * v;
     if (!blocked(map, at.x + dx, at.z)) at.x += dx; // one axis at a time, so you slide along walls
     if (!blocked(map, at.x, at.z + dz)) at.z += dz;
@@ -47,20 +49,48 @@
       if (k === 'escape') return hooks.leave();
       if (!MOVES.includes(k)) return;
       e.preventDefault();
-      const idle = !keys.size;
+      const idle = !moving();
       keys.add(k);
       if (idle) requestAnimationFrame(step);
     });
     addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => keys.clear());
     const canvas = world.renderer.domElement;
-    canvas.addEventListener('pointerdown', () => live() && document.activeElement?.blur());
+    let drag; // touch pointers report no movementX everywhere, so positions are kept here
+    canvas.addEventListener('pointerdown', e => { if (live()) { document.activeElement?.blur(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; } });
     canvas.addEventListener('pointermove', e => {
-      if (!live() || !e.buttons) return;
-      at.yaw -= e.movementX * 0.005;
-      pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * 0.005));
+      if (!live() || drag?.id !== e.pointerId || !e.buttons) return;
+      at.yaw -= (e.clientX - drag.x) * 0.005;
+      pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - drag.y) * 0.005));
+      drag.x = e.clientX; drag.y = e.clientY;
       look();
     });
+    touch();
+  }
+
+  // A thumb stick and a way out, shown only while walking on a touch screen, as in the town.
+  function touch() {
+    pad = Object.assign(document.createElement('div'), { id: 'stick', hidden: true });
+    knob = pad.appendChild(document.createElement('i'));
+    way = Object.assign(document.createElement('button'), { id: 'leave', textContent: 'Leave walk', hidden: true, onclick: () => hooks.leave() });
+    el.append(pad, way);
+    let id;
+    const push = e => {
+      const r = pad.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, n = Math.max(1, Math.hypot(x, y)), idle = !moving();
+      stick.x = x / n; stick.y = y / n;
+      knob.style.transform = `translate(${stick.x * 36}px, ${stick.y * 36}px)`;
+      if (idle) requestAnimationFrame(step);
+    };
+    pad.addEventListener('pointerdown', e => { id = e.pointerId; pad.setPointerCapture(id); push(e); });
+    pad.addEventListener('pointermove', e => e.pointerId === id && push(e));
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(end, letGo);
+  }
+  function letGo() { stick.x = stick.y = 0; knob.style.transform = ''; }
+  function showTouch(show) {
+    show &&= matchMedia('(pointer: coarse)').matches;
+    if (!show) letGo();
+    pad.hidden = way.hidden = !show;
+    document.body.classList.toggle('touchwalk', show);
   }
 
   // Call after every 3D build. `from` is the floor you came from. Leaving puts the overhead camera back where it was.
@@ -68,6 +98,7 @@
     if (!hooks) { hooks = callbacks; el = element; hook(); }
     const fresh = map !== nextMap, { camera, controls } = world;
     map = nextMap; busy = false;
+    showTouch(walking);
     if (walking) {
       if (!saved || saved.size !== world.size) saved = { size: world.size, p: camera.position.clone(), t: controls.target.clone() };
       controls.enabled = false;
@@ -76,7 +107,7 @@
       on = true;
       indoors.stage(at);
       look();
-      if (keys.size) requestAnimationFrame(step); // still holding a key after taking the stairs
+      if (moving()) requestAnimationFrame(step); // still holding a key after taking the stairs
     } else if (on) {
       on = false;
       keys.clear();

@@ -1,0 +1,95 @@
+# Level format
+
+What `indoors.interior()` returns and **Export JSON** saves. It is the town's map format (`houses/docs/MAP-FORMAT.md`) with rooms, furniture and exits added.
+
+```json
+{
+  "seed": 42, "kind": "shop", "name": "Smithy", "era": "medieval", "size": "small",
+  "level": 0, "levels": 1, "underground": false,
+  "width": 12, "height": 10,
+  "tiles": [[...], ...],
+  "rooms":  [{ "type": "shop", "x": 1, "y": 1, "w": 10, "h": 8 }],
+  "props":  [{ "piece": "counter", "x": 5, "y": 3, "w": 2, "h": 1, "turn": 0 }],
+  "exits":  [{ "x": 8, "y": 9, "to": "out", "stand": { "x": 8, "y": 8, "turn": 2 } }],
+  "spots":  [{ "type": "keeper", "x": 6, "y": 2 }],
+  "start":  { "x": 8, "y": 8, "turn": 2 },
+  "spawns": { "A": [[8, 8], ...], "B": [[2, 1], ...] }
+}
+```
+
+## Fields
+
+| Field | Meaning |
+|---|---|
+| `seed` | The whole number used. Text given as a seed is turned into one |
+| `kind`, `name`, `era`, `size` | What was asked for, or what the seed picked |
+| `level`, `levels` | This floor, from 0, and how many there are. Each floor is its own map: ask for them one at a time |
+| `underground` | `true` for dungeon, sewer and cave |
+| `width`, `height` | In squares |
+| `tiles` | `tiles[y][x]`, tile numbers below |
+| `rooms` | Named areas, walls not included. `wild: true` marks a cavern inside a dungeon |
+| `props` | Furniture: name, top left square, size, and which way it faces |
+| `exits` | Ways off this floor |
+| `spots` | Where people and things belong |
+| `start` | Where you arrive from outside |
+| `spawns` | Four starting squares each for teams A and B |
+| `buildings` | Always empty; kept so town code can read the map |
+| `attempt` | How many layouts were thrown away before this one |
+| `surface`, `light` | Only in exports: the page's choices, empty for the era's own |
+| `tileNames` | Only in exports: the name of each tile number |
+
+`turn` is 0 for facing down the map (towards larger y), 1 right, 2 up, 3 left.
+
+## Tiles
+
+Interiors use these of the town's tiles. Use the names from `tileNames` rather than fixed numbers.
+
+| Tile | Walk through | See through | Used for |
+|---|---|---|---|
+| `WALL` | no | no | Walls and rock |
+| `DOOR` | yes | no | Doors, and the way out |
+| `TREE` | no | no | Tall furniture: shelves, pillars, wardrobes |
+| `COVER` | no | yes | Low furniture: counters, tables, crates |
+| `FENCE` | no | yes | Bars |
+| `WATER` | no | yes | Channels, pools, lava |
+| `BRIDGE` | yes | yes | Crossings |
+
+Everything else is floor. `WALKABLE` and `lineOfSight(tiles, x0, y0, x1, y1)` from `houses/public/town.js` work on these maps as they are.
+
+## Exits
+
+`to` is `"out"` or the number of the floor the stairs lead to; `up: true` marks stairs that go up. `stand` is where to put someone who arrives through that exit: coming from floor 0 to floor 1, look on floor 1 for the exit with `to: 0`.
+
+## Rooms and spots
+
+| Place | Rooms | Spots |
+|---|---|---|
+| Shop | shop, lobby, store room, firing range, armory | keeper, shooter |
+| Restaurant | dining, kitchen | keeper, customer |
+| Home | living room, bedroom, bathroom, study, landing | bed, customer |
+| Hotel | lobby, back office, dining, bar, hallway, landing, guest room | keeper, customer, bed |
+| Office | lobby, open office, private office, meeting room, waiting area, corridor, stairwell, canteen, break room, archive, server room, store room | boss, keeper, worker, customer |
+| Prison | front office, cell block, cell, passage, guard room, mess hall | prisoner, guard, keeper, customer |
+| Dungeon | entrance, stair hall, pillared hall, quarters, treasury, crypt, cavern, shrine, guard room, store, boss lair | enemy, loot, boss |
+| Sewer | entrance, channel, outfall chamber, pump room, cistern, store, rat nest, hideout | enemy, loot, boss |
+| Cave | cavern, deep cavern | enemy, loot, boss |
+
+`customer`, `worker`, `prisoner`, `bed` and an office `boss` are often on a chair, sofa or bed: seat the character there. `loot` can be in a chest. Those squares hold furniture, so they are not open floor.
+
+## What is always true
+
+`test.js` checks these on 20,466 maps:
+
+- Every open square can be reached from `start`, and so can every exit.
+- Whoever stands is on open floor you can reach: enemies, guards, keepers, shooters, and the boss of a dungeon, sewer or cave. Loot is on open floor or in a chest, never on stairs.
+- Furniture never overlaps, and the eight spawn squares are open.
+- Every room has furniture in it, apart from passages, hallways, landings, stairwells, entrances and sewer channels.
+- The same request gives the same level.
+
+## Hex games
+
+The level stays a map of squares; hexes are laid over it.
+
+- `indoors.cells(map, 'hex')` lists every hex as `{ col, row, x, y }`, with its middle in squares.
+- `indoors.cellAt(map, 'hex', x, y)` finds the hex at a point.
+- A hex along a straight wall can be half inside it. Its square is open; decide in your game whether to allow it.
