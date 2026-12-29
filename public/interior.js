@@ -1,4 +1,4 @@
-// Seeded interiors: shops, restaurants, homes, hotels, offices, libraries, science labs, prisons, dungeons, sewers and caves.
+// Seeded interiors: shops, restaurants, homes, hotels, offices, libraries, science labs, prisons, military facilities, dungeons, sewers and caves.
 // Same map format and tile ids as the town generator, so its line of sight works in here too:
 //   floor FLOOR · wall and rock WALL · door DOOR · low furniture COVER · tall furniture TREE
 //   prison bars FENCE · water WATER · planks over it BRIDGE. `props` says what each piece is.
@@ -25,6 +25,8 @@ const PIECES = {
   cubicle: [2, 1, 'low'], standdesk: [2, 1, 'low'], execdesk: [2, 1, 'low'], serverrack: [1, 1, 'tall'],
   clothesrack: [2, 1, 'low'], roundrack: [1, 1, 'low'], foldtable: [1, 1, 'low'], clotheswall: [2, 1, 'tall'], fittingroom: [1, 1, 'tall'], records: [2, 1, 'low'],
   hazdrum: [1, 1, 'low'], teslacoil: [1, 1, 'tall'], roboarm: [1, 1, 'tall'], cryopod: [2, 1, 'low'], generator: [2, 1, 'low'],
+  kitrack: [2, 1, 'tall'], fieldcase: [1, 1, 'low'], opsdisplay: [5, 1, 'tall'], maptable: [3, 2, 'low'],
+  silo: [5, 5, 'tall'], hospitalbed: [1, 2, 'low'], medcart: [1, 1, 'low'], aisleline: [1, 1, 'flat'],
   moviescreen: [5, 1, 'tall'], cinemaseat: [1, 1, 'low'],
   lane: [1, 1, 'low'], target: [1, 1, 'low'], lumber: [2, 1, 'low'], ladder: [1, 1, 'tall'],
   stalagmite: [1, 1, 'tall'], boulder: [1, 1, 'low'], crystal: [1, 1, 'low'], valve: [1, 1, 'low'],
@@ -38,6 +40,7 @@ const TILE = { low: t.COVER, tall: t.TREE };
 
 // Building names per era, so random shops are a smithy in one town and a video rental in another.
 const NAMES = {
+  military: { modern: ['Military Supply Room', 'Command HQ', 'Missile Launch Facility', 'Military Hospital'] },
   shop: { medieval: ['Market', 'Smithy', 'General Store', 'Tailor'], castle: ['Market', 'Armory', 'Tailor'], japan: ['Market', 'Forge', 'General Store', 'Tailor'], west: ['General Store', 'Blacksmith', 'Barber', 'Outfitter'], victorian: ['Shop', 'Grocery', 'Foundry', 'Tailor'],
     modern: ['Market', 'Grocery', 'Garage', 'Weapons Shop', 'Hardware Store', 'Gun Range', 'Clothing Store'], fifties: ['Grocery', 'General Store', 'Barber', 'Gas Station', 'Clothing Store'], seventies: ['Grocery', 'Pharmacy', 'Pawn Shop', 'Record Store', 'Gas Station', 'Clothing Store'], nineties: ['Video Rental', 'Arcade', 'Mall', 'Grocery', 'Clothing Store'], future: ['Depot', 'Fabricator', 'Market', 'Outfitter'] },
   restaurant: { medieval: ['Tavern'], castle: ['Tavern'], japan: ['Teahouse'], west: ['Saloon'], victorian: ['Pub'], modern: ['Diner', 'Cocktail Bar'], fifties: ['Diner'], seventies: ['Diner', 'Cocktail Bar'], nineties: ['Coffee Shop', 'Diner'], future: ['Cantina'] },
@@ -65,11 +68,12 @@ const TRADES = {
 };
 const trade = (era, name) => era === 'mainstreet' && Object.hasOwn(TRADES, name) ? TRADES[name] : name;
 const period = era => era === 'mainstreet' ? 'fifties' : era;
-const KINDS = ['shop', 'restaurant', 'home', 'hotel', 'office', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave'];
+const KINDS = ['shop', 'restaurant', 'home', 'hotel', 'office', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave', 'military'];
 const ERA_LIST = ['castle', 'medieval', 'japan', 'west', 'victorian', 'fifties', 'mainstreet', 'seventies', 'nineties', 'modern', 'future'];
 // Width from-to, height from-to, floors from-to. (A prison's height follows from its cells.) A standard town map is 72x52,
 // and one of its squares is two of these across: a large dungeon covers as much ground as a whole town.
 const SIZES = {
+  military: { small: [21, 23, 17, 19], medium: [29, 31, 23, 25], large: [39, 43, 29, 33] },
   shop: { small: [10, 13, 10, 12], medium: [17, 22, 14, 18], large: [30, 40, 24, 31] },
   restaurant: { small: [12, 14, 13, 14], medium: [18, 23, 16, 20], large: [30, 38, 24, 30] },
   home: { small: [10, 12, 9, 11], medium: [13, 17, 12, 15, 1, 2], large: [22, 28, 18, 20, 2, 2] },
@@ -315,7 +319,148 @@ function light(p, o, underground) {
   }
 }
 
+// Modern military interiors. Reserve both sides of each doorway before putting equipment down.
+function military(o) {
+  const [width, H] = area(o), W = width | 1, mid = W >> 1, p = plan(W, H), scale = SIZE_LIST.indexOf(o.size);
+  const door = (x, y, dx, dy) => {
+    p.door(x, y);
+    for (const side of [-2, 2]) p.keep(x + side * dx, y + side * dy);
+  };
+  const stock = (r, ...list) => {
+    for (const piece of list) p.against(o, r, piece) || p.anywhere(o, r, piece);
+  };
+  const stripe = (x, from, to) => {
+    for (let y = from; y <= to; y++) { p.keep(x, y); p.put('aisleline', x, y); }
+  };
+  const station = (x, y) => {
+    if (p.put('console', x, y) && p.put('chair', x, y + 1, 2)) p.spot('worker', x, y + 1);
+  };
+  if (o.name === 'Military Hospital' || o.name === 'Military Supply Room') {
+    const ward = o.name === 'Military Hospital', split = o.int(6 + scale, 7 + scale * 2);
+    const hall = p.room(ward ? 'ward' : 'supply room', 1, split + 1, W - 2, H - split - 2);
+    const wings = o.shuffle(ward ? ['surgery', 'pharmacy', 'triage'] : ['receiving', 'quartermaster']);
+    for (let i = 0; i < wings.length; i++) {
+      const x = 1 + Math.floor(i * (W - 1) / wings.length), end = Math.floor((i + 1) * (W - 1) / wings.length);
+      const r = p.room(wings[i], x, 1, end - x, split - 1);
+      door(x + (r.w >> 1), split, 0, 1);
+    }
+    p.wayOut(mid, H - 1, 2);
+    for (let y = split + 1; y <= H - 2; y++) p.keep(mid, y);
+    for (const side of [-1, 1]) stripe(mid + side, split + 1, H - 2);
+    for (const r of p.rooms.slice(1)) {
+      const x = r.x + (r.w >> 1);
+      if (r.type === 'surgery') {
+        p.put('hospitalbed', x, 2);
+        p.put('medcart', x + 1, 2);
+        stock(r, 'sink', 'cabinet', 'machine');
+      } else if (r.type === 'triage') {
+        p.put('hospitalbed', r.x, 1);
+        stock(r, 'medcart', 'desk', 'chair', 'sink');
+      } else if (r.type === 'pharmacy') {
+        stock(r, 'medcart', 'cabinet', 'cabinet', 'fridge', 'sink', 'workbench');
+      } else if (r.type === 'receiving') {
+        stock(r, 'workbench', 'cratestack', 'kitrack', 'fieldcase', 'fieldcase', 'crate');
+        for (let n = 0; n < r.w / 2; n++) p.anywhere(o, r, o.pick(['fieldcase', 'cratestack', 'crate']));
+        p.spot('loot', x, 2);
+      } else {
+        stock(r, 'desk', 'chair', 'cabinet', 'kitrack', 'workbench', 'board');
+        p.spot('guard', x, split - 1);
+      }
+      if (scale) stock(r, 'cabinet', ward ? 'medcart' : 'fieldcase', 'desk');
+    }
+    if (ward) {
+      // Pairs of beds face the marked stretcher aisle. Each has space to stand alongside it.
+      for (const side of [-1, 1]) {
+        for (let y = split + 4; y <= H - 3; y += 3) {
+          for (let d = 3; d < mid - 1; d += 5) {
+            const x = mid + side * d - (side < 0 ? 1 : 0);
+            if (p.put('hospitalbed', x, y, side < 0 ? 1 : 3)) {
+              p.spot('patient', x, y);
+              p.keep(x, y + 1);
+              if (y === split + 4 || o.chance(0.65)) p.put('medcart', x + (side > 0 ? 1 : 0), y - 1, side < 0 ? 1 : 3);
+            }
+          }
+        }
+        p.put('reception', mid + (side < 0 ? -4 : 3), split + 2);
+        p.keep(mid + side * 3, split + 1);
+        p.spot('worker', mid + side * 3, split + 1);
+      }
+      stock(hall, 'medcart', 'sink', 'cabinet', 'bench');
+    } else {
+      for (const side of [-1, 1]) {
+        for (let d = 3; d <= mid - 2; d += 3) {
+          const x = mid + side * d;
+          for (let y = split + 4; y <= H - 5; y += 3) p.put('kitrack', x, y, side < 0 ? 1 : 3);
+          p.put('fieldcase', x, H - 3);
+        }
+        for (let x = 2; x < mid - 2; x += 2) p.put('kitrack', mid + (side < 0 ? -x - 1 : x), split + 1);
+        p.put('workbench', mid + (side < 0 ? -5 : 4), H - 2, 2);
+      }
+      stock(hall, 'fieldcase', 'cratestack', 'fieldcase', 'crate');
+      p.spot('loot', mid + 2, H - 3);
+    }
+  } else if (o.name === 'Missile Launch Facility') {
+    const half = 4 + scale, bay = p.room('silo bay', mid - half, 1, 2 * half + 1, H - 2);
+    const rooms = o.shuffle(['launch control', 'power plant']);
+    for (const side of [-1, 1]) {
+      const wall = mid + side * (half + 1), r = p.room(rooms.pop(), side < 0 ? 1 : wall + 1, 1, mid - half - 2, H - 2);
+      for (const y of [o.int(3, 5), H - o.int(4, 6)]) door(wall, y, 1, 0);
+      p.put('pipe', r.x, 1);
+    }
+    p.wayOut(mid, H - 1, 2);
+    for (const side of [-1, 1]) stripe(mid + side * 3, 1, H - 2);
+    const count = scale + 1;
+    for (let i = 0; i < count; i++) {
+      const y = count === 1 ? (H >> 1) - 3 : 2 + Math.floor(i * (H - 13) / (count - 1));
+      if (!p.put('silo', mid - 2, y)) return null;
+    }
+    for (const r of p.rooms.slice(1)) {
+      const x = r.x + (r.w >> 1);
+      if (r.type === 'launch control') {
+        p.put('opsdisplay', x - 2, 1);
+        for (let y = 3; y < H - 3; y += 4) station(x - 1, y);
+        stock(r, 'serverrack', 'serverrack', 'machine', 'cabinet');
+      } else {
+        for (let y = 2; y < H - 2; y += 3) for (let a = r.x + 1; a < r.x + r.w - 1; a += 4) p.put('generator', a, y);
+        stock(r, 'workbench', 'machine', 'hazdrum', 'fieldcase', 'pipe', 'pipe');
+      }
+    }
+    stock(bay, 'machine', 'pipe', 'pipe', 'sconce', 'sconce');
+    p.spot('guard', mid - 2, H - 3);
+  } else {
+    // The briefing room and communications suite can be on either side of operations.
+    const wing = o.int(6 + scale * 2, 7 + scale * 2), west = o.chance(0.5), wall = west ? wing + 1 : W - wing - 2;
+    const split = (H >> 1) + o.int(-1, 1), x = west ? 1 : wall + 1;
+    const ops = p.room('operations', west ? wall + 1 : 1, 1, W - wing - 3, H - 2);
+    const radio = p.room('communications', x, 1, wing, split - 1), brief = p.room('briefing room', x, split + 1, wing, H - split - 2);
+    const cx = ops.x + (ops.w >> 1);
+    door(wall, split >> 1, 1, 0);
+    door(wall, split + 2, 1, 0);
+    p.wayOut(cx, H - 1, 2);
+    p.put('opsdisplay', cx - 2, 1);
+    p.put('maptable', cx - 1, 4 + scale);
+    p.keep(cx, 3 + scale);
+    p.spot('boss', cx, 3 + scale);
+    for (const side of [-1, 1]) {
+      for (let y = 4; y < H - 3; y += 4) for (let d = 3; d <= (ops.w >> 1) - 2; d += 4)
+        station(cx + side * d - (side < 0 ? 1 : 0), y);
+      p.put('serverrack', cx + side * 4, 1);
+    }
+    for (let a = x; a < x + wing; a++) p.put('serverrack', a, 1);
+    station(x + (wing >> 1) - 1, 3);
+    stock(radio, 'console', 'cabinet', 'machine');
+    const bx = x + (wing >> 1) - 2, by = split + (brief.h >> 1);
+    p.put('meeting', bx, by);
+    for (let a = bx; a < bx + 4; a++) { p.put('chair', a, by - 1); p.put('chair', a, by + 2, 2); }
+    stock(brief, 'board', 'cabinet', 'desk');
+    stock(ops, 'serverrack', 'cabinet', 'desk', 'board');
+    p.spot('guard', cx + 1, H - 2);
+  }
+  return p;
+}
+
 const LAYOUTS = {
+  military,
   shop(o) {
     const [W, H] = area(o), p = plan(W, H), stock = byName(STOCK, o) || GOODS, big = o.size === 'large', more = big ? 3 : 1;
     const shop = p.room('shop', 1, 1, W - 2, H - 2), rear = o.size !== 'small' && o.chance(0.4);
@@ -1142,6 +1287,12 @@ function decorate(p, o, room) {
 
 // What every kind must have: [any of these pieces or spots, how many].
 const NEEDS = {
+  military: {
+    'Military Supply Room': [[['fieldcase'], 2], [['kitrack'], 3], [['workbench'], 1]],
+    'Command HQ': [[['opsdisplay'], 1], [['maptable'], 1], [['console'], 2], [['meeting'], 1]],
+    'Missile Launch Facility': [[['silo'], 1], [['console'], 1], [['generator'], 1]],
+    'Military Hospital': [[['hospitalbed'], 4], [['medcart'], 2], [['patient'], 2]],
+  },
   'Bijou Theater': [[['counter'], 2], [['keeper'], 1], [['cinemaseat'], 4], [['moviescreen'], 1]],
   'Maple Books': [[['counter'], 1], [['bookcase'], 2], [['keeper'], 1]],
   'Gun Range': [[['counter'], 1], [['rack'], 1], [['lane'], 5], [['target'], 5], [['shooter'], 2], [['keeper'], 1]],
@@ -1175,7 +1326,8 @@ function starts(p, open, n) {
 function faults(p, o) {
   const bad = [], seen = p.reach(), near = q => { for (let y = q.y; y < q.y + (q.h || 1); y++) for (let x = q.x; x < q.x + (q.w || 1); x++) if (seen.has(y * p.W + x) || DIRS.some(([i, j]) => seen.has((y + j) * p.W + x + i))) return true; return false; };
   p.tiles.forEach((row, y) => row.forEach((v, x) => { if (walkable.has(v) && !seen.has(y * p.W + x)) bad.push(`cut off ${x},${y}`); }));
-  for (let [names, count] of byName(NEEDS, o) || NEEDS[o.kind]) {
+  const needs = o.kind === 'military' ? NEEDS.military[o.name] : byName(NEEDS, o) || NEEDS[o.kind];
+  for (let [names, count] of needs) {
     if (o.kind === 'restaurant' && o.size === 'small') count = Math.min(count, 2);
     const have = [...p.props.filter(q => names.includes(q.piece)), ...p.spots.filter(s => names.includes(s.type))];
     if (have.filter(near).length < count) bad.push(`only ${have.length} ${names[0]}`);
@@ -1230,7 +1382,9 @@ function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
   art = known(art, ARTS); // Drawing never changes the layout.
   const top = dice(seed, 'place'); // anything not asked for is picked from the seed
   const sold = Object.keys(NAMES).filter(k => Object.values(NAMES[k]).flat().includes(trade(era, name))); // a name alone is enough to say what kind of place it is
-  kind = known(kind, KINDS) || top.pick(sold.length ? sold : KINDS);
+  // Keep existing random seeds stable unless the caller specifically requests a modern place.
+  kind = known(kind, KINDS) || top.pick(sold.length ? sold : era === 'modern' ? KINDS : KINDS.filter(k => k !== 'military'));
+  if (kind === 'military') era = 'modern';
   const eras = ERA_LIST.filter(e => NAMES[kind]?.[e]?.includes(name)); // a named place belongs to its own eras
   era = known(era, ERA_LIST) || top.pick(eras.length ? eras : ERA_LIST);
   size = known(size, SIZE_LIST) || (kind === 'prison' && era === 'west' ? 'small' : top.pick(SIZE_LIST)); // a frontier jail is a small one
@@ -1245,6 +1399,7 @@ function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
   for (let attempt = 0; attempt < 200; attempt++) {
     // o.b gives the same answers on every floor (building size, stairs); the rest differ per floor.
     const o = { ...dice(seed, kind, base, size, level, attempt), b: dice(seed, kind, base, size, 'building', attempt >> 4), kind, era: base, mainstreet: era === 'mainstreet', size, name: trade(era, name), level, levels };
+    if (kind === 'military' && !names.includes(o.name)) o.name = 'Command HQ'; // custom labels use the HQ layout
     const p = (byName(LAYOUTS, o) || LAYOUTS[kind])(o);
     if (!p || !p.start || faults(p, o).length) continue;
     light(p, o, UNDERGROUND.includes(kind));

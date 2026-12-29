@@ -14,7 +14,7 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', si
 
 | Option | Values | If left out |
 |---|---|---|
-| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave` | The seed picks, or `name` decides |
+| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave military` | The seed picks, or `name` decides |
 | `name` | A type, such as `Smithy`. [All of them](GUIDE.md#eras-and-types) | The seed picks |
 | `era` | `medieval castle japan west victorian fifties mainstreet seventies nineties modern future`, or a [town era](GUIDE.md#art-styles) such as `cel` | The seed picks |
 | `size` | `small medium large` | The seed picks. An American West jail is always small |
@@ -28,6 +28,8 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', si
 - It also runs in Node: `require('./public/interior.js').interior({ ... })`.
 
 ## Use what is in it
+
+Use `indoors.interior({ kind: 'military', name: 'Command HQ', size: 'medium', seed: 7 })` for a modern military interior. A [facility name](GUIDE.md#military) alone also selects the correct kind and era. Omitting the name with `kind: 'military'` lets the seed choose a facility. All four use the Modern era and support every art style. The silo and screens are scenery.
 
 For Main Street, pass the exterior's exact landmark name. For example, `indoors.interior({ era: 'mainstreet', name: 'Bijou Theater', seed: 1957, size: 'small' })` selects a shop with a lobby and auditorium. All 30 town sign names work. Most use an existing layout for their trade. The level keeps `era: 'mainstreet'` and defaults to `art: 'comic'`. Keep the town's `shopart.js` and the interior's `comic/` folder in offline builds.
 
@@ -189,7 +191,8 @@ Every choice uses seeded dice, so adding or reordering one changes what old seed
 ## Tests
 
 ```sh
-node test.js                 # every place, era and size, 50 seeds each: 27,748 maps (two to three minutes)
+node test.js                 # every place, era and size, 50 seeds each
+node test.js 100 military    # all four facilities at all three sizes
 node test.js 5 cave          # five seeds of one place
 python3 tools/playtest.py    # plays it in a real browser (about two minutes; needs the server, Playwright and a graphics card)
 ```

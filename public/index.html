@@ -75,7 +75,12 @@ for (const [el, list] of [[$('kind'), indoors.KINDS], [$('size'), indoors.SIZES]
 }
 
 // What kind of shop, restaurant and so on: the names that exist for this place, in this era if one is chosen.
+let priorEra;
 function types() {
+  const military = $('kind').value === 'military';
+  if (military && !$('era').disabled) { priorEra = $('era').value; $('era').value = 'modern'; }
+  if (!military && $('era').disabled) $('era').value = priorEra;
+  $('era').disabled = military;
   const names = indoors.NAMES[$('kind').value] || {}, was = $('name').value;
   const list = [...new Set($('era').value ? names[$('era').value] || [] : Object.values(names).flat())].sort();
   $('name').replaceChildren(new Option('Any', ''), ...list.map(v => new Option(v, v)));
@@ -99,12 +104,16 @@ function draw2d() {
   ctx.strokeStyle = 'rgba(0,0,0,.08)';
   for (let x = 0; x < level.width; x++) for (let y = 0; y < level.height; y++) ctx.strokeRect(x * S + .5, y * S + .5, S, S);
   const fills = { low: L.wood[1], tall: L.dark[1], flat: L.rug[0], stairs: '#e8e0cc' };
+  const gear = { kitrack: '#445034', fieldcase: '#818349', silo: '#374245', opsdisplay: '#112f45', maptable: '#418c97', hospitalbed: '#f4faf9', medcart: '#298779', aisleline: L.lineColour };
   for (const p of [...level.props].sort((a, b) => (indoors.PIECES[b.piece][2] === 'flat') - (indoors.PIECES[a.piece][2] === 'flat'))) {
     const type = indoors.PIECES[p.piece][2];
     if (!fills[type]) { if (type === 'wall' && p.piece === 'sconce') dot(p.x, p.y, .16, L.light); continue; }
     const pad = type === 'flat' ? 1 : 2, x = p.x * S + pad, y = p.y * S + pad, w = p.w * S - pad * 2, h = p.h * S - pad * 2;
     ctx.globalAlpha = type === 'flat' ? .45 : 1;
-    ctx.fillStyle = fills[type]; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = gear[p.piece] || fills[type];
+    if (p.piece === 'aisleline') ctx.fillRect(x + w / 2 - 1, y, 2, h);
+    else ctx.fillRect(x, y, w, h);
+    if (p.piece === 'silo') { dot(p.x + 2, p.y + 2, 2.2, '#e7b547'); dot(p.x + 2, p.y + 2, 1.9, '#1f272a'); dot(p.x + 2, p.y + 2, .82, '#db593d'); }
     ctx.globalAlpha = 1;
     if (type === 'flat') continue;
     ctx.strokeStyle = side; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);

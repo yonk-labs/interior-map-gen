@@ -18,7 +18,7 @@ To reach your own copy from a phone on the same network, use the computer's addr
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Place | 11 places | The layout rules |
+| Place | 12 places | The layout rules |
 | Type | Depends on place and era, such as Blacksmith or Bank | Name, stock and furniture |
 | Size | Small, Medium, Large | Floor area, number of floors, and how many players fit |
 | Era | 11 eras | Building style, furniture, goods, lamps |
@@ -51,6 +51,7 @@ To reach your own copy from a phone on the same network, use the computer's addr
 | Dungeon | A maze of passages with rooms, open caverns, a treasury and a boss lair |
 | Sewer | Channels with walkways and bridges, pump rooms, a hideout |
 | Cave | Open caverns with pools |
+| [Military](#military) | Modern supply, command, launch and hospital facilities |
 
 ## Eras and types
 
@@ -88,6 +89,20 @@ The names under **Type**. Homes, sewers and caves have only one type.
 
 ![Shops](images/shops.jpg)
 
+## Military
+
+Choose **Military** under **Place**. The era switches to **Modern** and the **Type** menu offers four layouts. Switching to a different place restores your previous era. Each layout comes in three sizes and starts without people.
+
+The following links open Walk mode on the [local server](../README.md#run-your-own-copy) with seed 7.
+
+| [Military Supply Room](http://localhost:8091/?name=Military+Supply+Room&size=small&seed=7&walk=1) | [Command HQ](http://localhost:8091/?name=Command+HQ&size=small&seed=7&walk=1) |
+|---|---|
+| ![Equipment racks and painted aisle](images/military-supply.jpg) | ![Map table and operations wall](images/military-hq.jpg) |
+| The marked aisle runs between racks of helmets and cases. Receiving and the quartermaster have their own rooms. | Twin monitors face the map table and operations display. Side doors lead to communications and briefing rooms. |
+| **[Missile Launch Facility](http://localhost:8091/?name=Missile+Launch+Facility&size=small&seed=7&walk=1)** | **[Military Hospital](http://localhost:8091/?name=Military+Hospital&size=small&seed=7&walk=1)** |
+| ![Silo bay with a gantry and safety rails](images/military-silo.jpg) | ![Hospital ward with monitors and nurses' desks](images/military-hospital.jpg) |
+| Walk around one, two or three silos depending on size. Launch control and the power plant flank the bay. | Follow the stretcher aisle past beds and monitors to surgery, triage and the pharmacy. |
+
 ## Main Street
 
 Pick **Main Street (1950s)** under **Era**. Leave **Art** on **Era's own** for the town's warm paper colours, dark outlines and film grain. Like other eras, Main Street leaves the counter free for your game's characters. The exported map marks where the clerk can stand.
@@ -117,6 +132,7 @@ In squares, across and down. One square is about 1.2 m, half a town square. A st
 | Office | 19–23 x 16–17 | 36–44 x 26–31, 1–3 floors | 60–74 x 42–50, 2–4 floors |
 | Library | 15–19 x 13–16 | 28–34 x 22–27, 1–2 floors | 46–56 x 32–40, 2–3 floors |
 | Science lab | 17–21 x 15–17 | 36–42 x 26–30, 1–2 floors | 56–68 x 40–46, 2–3 floors |
+| Military | 21–23 x 17–19 | 29–31 x 23–25 | 39–43 x 29–33 |
 | Prison | 14–20 x 16–17 | 28–38 x 20–21 | 58–74 x 20–21 |
 | Dungeon | 70–74 x 50–54, 2 floors | 100–108 x 72–80, 3 floors | 140–148 x 100–108, 3 floors |
 | Sewer | 46–60 x 34–44 | 70–84 x 50–60 | 104–120 x 74–86 |
@@ -251,7 +267,7 @@ Every control works in the address, so a link opens an exact interior:
 
 | Parameter | Values |
 |---|---|
-| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave` |
+| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave military` |
 | `name` | A type from [the tables above](#eras-and-types) |
 | `era` | `medieval castle japan west victorian fifties mainstreet seventies nineties modern future`, or a [town era](#art-styles) |
 | `size` | `small medium large` |

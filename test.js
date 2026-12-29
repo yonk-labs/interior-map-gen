@@ -5,10 +5,11 @@ const { interior, litFrom, PIECES, KINDS, ERAS, SIZES, NAMES, DIRS, ARTS, period
 const { T, WALKABLE, lineOfSight, ERAS: townEras } = require('./public/houses/town.js');
 
 const SEEDS = +process.argv[2] || 50, only = process.argv[3], sizes = process.argv[4] ? [process.argv[4]] : SIZES, eras = process.argv[5] ? [process.argv[5]] : ERAS, stats = {};
+const erasFor = kind => kind === 'military' ? ['modern'] : ERAS;
 const line = (kind, s) => console.log(`${kind.padEnd(17)} ${String(s.maps).padStart(5)} maps · ${(s.props / s.maps).toFixed(0)} pieces · ${(s.open / s.maps).toFixed(0)} open squares · retries mean ${(s.tries / s.maps).toFixed(2)}, worst ${s.worst}`);
 if (!only) {
   let busy = 0;
-  const { spawn } = require('child_process'), queue = [['general'], ...[...SIZES].reverse().flatMap(s => [...KINDS].reverse().flatMap(k => ERAS.map(e => [k, s, e])))]; // the slow ones first
+  const { spawn } = require('child_process'), queue = [['general'], ...[...SIZES].reverse().flatMap(s => [...KINDS].reverse().flatMap(k => erasFor(k).map(e => [k, s, e])))]; // the slow ones first
   const show = () => { for (const [kind, s] of Object.entries(stats).sort()) line(kind, s); };
   const next = () => {
     const job = queue.shift();
@@ -51,10 +52,11 @@ function checkPassages(map, id, reached) {
 }
 
 let made = 0;
-for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for (const era of eras) for (let seed = 0; seed < SEEDS; seed++)
+for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for (const era of eras.filter(e => erasFor(kind).includes(e)))
+  for (const name of kind === 'military' ? NAMES.military.modern : [undefined]) for (let seed = 0; seed < SEEDS; seed++)
   for (let level = 0, levels = 1; level < levels; level++) {
-    const map = interior({ kind, size, era, seed, level }), { tiles, width: W, height: H, start, exits, props, spots, spawns, players } = map;
-    const id = `${kind}/${size}/${era}/${seed}/${level}`;
+    const map = interior({ kind, size, era, seed, level, name }), { tiles, width: W, height: H, start, exits, props, spots, spawns, players } = map;
+    const id = `${name || kind}/${size}/${era}/${seed}/${level}`;
     assert.deepStrictEqual([map.kind, map.size, map.era], [kind, size, era], `${id}: not what was asked for`);
     levels = map.levels;
     // No room is left bare.
@@ -73,6 +75,28 @@ for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for 
     }
     tiles.forEach((row, y) => row.forEach((t, x) => { if (WALKABLE.has(t)) assert(seen.has(y * W + x), `${id}: cut off at ${x},${y}`); }));
     if (kind === 'dungeon') checkPassages(map, id, seen);
+    if (kind === 'military') {
+      assert.strictEqual(map.name, name);
+      for (const s of spots.filter(s => s.type === 'worker' || s.type === 'boss'))
+        assert(tiles[s.y][s.x] === T.FLOOR || props.some(q => q.piece === 'chair' && q.x === s.x && q.y === s.y), id);
+      const count = piece => props.filter(q => q.piece === piece).length;
+      if (name === 'Missile Launch Facility') assert.strictEqual(count('silo'), SIZES.indexOf(size) + 1, id);
+      if (name === 'Military Hospital') assert(count('hospitalbed') >= 4 && count('medcart') >= 2, id);
+      if (name === 'Command HQ') assert(count('opsdisplay') && count('maptable') && count('meeting'), id);
+      if (name === 'Military Supply Room') assert(count('kitrack') >= 3 && count('fieldcase') >= 2, id);
+      for (const q of props.filter(q => q.piece === 'aisleline')) {
+        assert.strictEqual(tiles[q.y][q.x], T.FLOOR, id);
+        if (name !== 'Missile Launch Facility') assert.strictEqual(tiles[q.y][W >> 1], T.FLOOR, id);
+      }
+      for (const s of spots) if (s.type === 'patient') {
+        assert(props.some(q => q.piece === 'hospitalbed' && q.x === s.x && q.y === s.y), id);
+      }
+      tiles.forEach((row, y) => row.forEach((tile, x) => {
+        if (tile !== T.DOOR || ends.has(y * W + x)) return;
+        for (const [i, j] of DIRS) if (tiles[y + j][x + i] !== T.WALL)
+          for (const n of [1, 2]) assert(seen.has((y + n * j) * W + x + n * i), id + ' blocked doorway');
+      }));
+    }
     // The edge is closed apart from the way out.
     for (let x = 0; x < W; x++) for (const y of [0, H - 1]) assert(tiles[y][x] === T.WALL || ends.has(y * W + x), `${id}: open edge`);
     for (let y = 0; y < H; y++) for (const x of [0, W - 1]) assert(tiles[y][x] === T.WALL || ends.has(y * W + x), `${id}: open edge`);
@@ -110,7 +134,7 @@ for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for 
     assert(lamps.length && dark / open < 0.03, `${id}: ${dark} of ${open} squares see no lamp`);
     const [a, b] = [spawns.A[0], spawns.B[0]];
     assert.strictEqual(lineOfSight(map, ...a, ...b), lineOfSight(map, ...b, ...a), `${id}: sight not mutual`);
-    if (seed < 3) assert.deepStrictEqual(map, interior({ kind, size, era, seed, level }), `${id}: not repeatable`);
+    if (seed < 3) assert.deepStrictEqual(map, interior({ kind, size, era, seed, level, name }), `${id}: not repeatable`);
     const s = stats[`${kind} ${size}`] ||= { maps: 0, tries: 0, worst: 0, props: 0, open: 0 };
     s.maps++; s.tries += map.attempt; s.worst = Math.max(s.worst, map.attempt); s.props += props.length; s.open += seen.size;
   }
@@ -127,7 +151,7 @@ for (const kind of ['home', 'hotel', 'office'].filter(k => k === only)) for (let
 if (only !== 'general') return;
 // Nothing asked for: the seed picks, and picks widely. Nonsense is ignored rather than crashing.
 const mix = new Set(Array.from({ length: 400 }, (_, seed) => { const m = interior({ seed }); return m.kind + m.era; }));
-assert(mix.size > 80, `random picks only ${mix.size} of ${KINDS.length * ERAS.length}`);
+assert(mix.size > 80, `random picks only ${mix.size} of ${KINDS.reduce((n, k) => n + erasFor(k).length, 0)}`);
 // Shops with no type asked for keep the one they had before clothing stores came.
 assert.strictEqual([1, 2, 3, 4, 5, 6].map(seed => interior({ kind: 'shop', era: 'modern', size: 'small', seed }).name).join(), 'Grocery,Gun Range,Grocery,Gun Range,Weapons Shop,Grocery');
 interior({ kind: 'spaceship', era: 'disco', seed: 'abc', level: 99 });
@@ -168,7 +192,7 @@ for (const size of SIZES) {
   assert(bijou.props.some(p => p.piece === 'moviescreen') && bijou.props.filter(p => p.piece === 'cinemaseat').length >= 4);
 }
 // Comic, cel and toon are ways of drawing and never change the layout.
-for (const kind of KINDS) for (const era of ERAS) {
+for (const kind of KINDS) for (const era of erasFor(kind)) {
   const opts = { kind, era, size: 'small', seed: 3 };
   const plain = interior({ ...opts, art: 'realistic' });
   assert(!('art' in plain), `${kind}/${era}: realistic must omit art`);
@@ -182,7 +206,13 @@ for (const [town, era, art] of [['comic', 'seventies', 'comic'], ['comicmedieval
 // Every piece turns up somewhere, and feudal Japan keeps its own furniture.
 {
   const met = new Set(), gather = (o, list = met) => { for (let level = 0, n = 1; level < n; level++) { const m = interior({ ...o, level }); n = m.levels; for (const q of m.props) list.add(q.piece); } return list; };
-  for (const era of ERAS) { for (const kind of KINDS) for (let seed = 1; seed < (['dungeon', 'sewer', 'cave'].includes(kind) ? 2 : 6); seed++) gather({ kind, era, size: 'medium', seed }); for (const name of NAMES.shop[era]) gather({ kind: 'shop', era, name, size: 'medium', seed: 2 }); }
+  for (const era of ERAS) { for (const kind of KINDS.filter(k => erasFor(k).includes(era))) for (let seed = 1; seed < (['dungeon', 'sewer', 'cave'].includes(kind) ? 2 : 6); seed++) gather({ kind, era, size: 'medium', seed }); for (const name of NAMES.shop[era]) gather({ kind: 'shop', era, name, size: 'medium', seed: 2 }); }
+  for (const name of NAMES.military.modern) {
+    const opts = { name, size: 'medium', seed: 5 }, m = interior(opts);
+    assert(m.kind === 'military' && m.era === 'modern' && m.name === name);
+    assert.deepStrictEqual(m, interior({ ...opts, kind: 'military', era: 'modern' }));
+    gather(opts);
+  }
   assert.deepStrictEqual(Object.keys(PIECES).filter(k => !met.has(k)), [], 'pieces no place uses');
   for (const kind of ['home', 'hotel']) for (let seed = 1; seed < 9; seed++) for (const k of gather({ kind, era: 'japan', seed }, new Set())) assert(!['couch', 'wingchair', 'recliner', 'canopybed', 'platformbed', 'ironbed', 'brassbed', 'nightstand', 'dresser'].includes(k), `a ${k} in feudal Japan`);
 }
@@ -202,7 +232,7 @@ for (const kind in NAMES) for (const era in NAMES[kind]) for (const name of NAME
   const m = interior({ kind, name, size: 'small', seed: 5 });
   assert(m.name === name && NAMES[kind][m.era].includes(name), `${name} came out as ${m.name} in ${m.era}`);
 }
-console.log(`general    ${mix.size} of ${KINDS.length * ERAS.length} kind and era pairs in 400 random seeds`);
+console.log(`general    ${mix.size} of ${KINDS.reduce((n, k) => n + erasFor(k).length, 0)} kind and era pairs in 400 random seeds`);
 
 // (A stove counts as low: only its thin chimney goes higher.)
 // Every piece can be drawn in every look, stays on its own squares, and names only surfaces that exist.
@@ -238,7 +268,7 @@ const missing = new Set(), use = (id, [m, tint]) => {
   if (!['glow', 'fire', 'paint', 'leaf', 'checker', 'glass'].includes(m) ) drawn(m);
 };
 assert.deepStrictEqual(Object.keys(DRAW).sort(), Object.keys(PIECES).sort(), 'every piece has a drawing');
-const looksTried = [...['shop', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave'].flatMap(k => ERAS.map(e => [k, e, {}])),
+const looksTried = [...NAMES.military.modern.map(name => ['military', 'modern', { name }]), ...['shop', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave'].flatMap(k => ERAS.map(e => [k, e, {}])),
   ...Object.keys(SURFACES).flatMap(surface => [['shop', 'modern', { surface }], ['cave', 'castle', { surface }]]), ...NAMES.shop.mainstreet.map(name => ['shop', 'mainstreet', { name }]), ...NAMES.shop.modern.map(name => ['shop', 'modern', { name }]), ...Object.keys(LAMPS).map(light => ['dungeon', 'castle', { light }])];
 for (const [kind, era, pick] of looksTried) {
   const L = look(kind, era, pick), of = `${kind}/${era}/${pick.surface || pick.light || ''}`;
@@ -252,7 +282,10 @@ for (const [kind, era, pick] of looksTried) {
     };
     for (const draw of piece === 'shelf' && ['fifties', 'nineties'].includes(era) ? [DRAW.shelf, ...Object.values(STOCK)] : [DRAW[piece]]) draw({
       L, era: period(era), glow: L.light, name: trade(era, pick.name) || 'Sample', level: { kind, underground: !['shop', 'library', 'lab', 'prison'].includes(kind) }, r: () => (n = n * 16807 % 2147483647) / 2147483647,
-      panel: (design, value, x, y, z, w, h) => { point(x - w / 2, y, z); point(x + w / 2, y + h, z); },
+      panel: (design, value, x, y, z, w, h, horizontal) => {
+        point(x - w / 2, y, horizontal ? z - h / 2 : z);
+        point(x + w / 2, horizontal ? y : y + h, horizontal ? z + h / 2 : z);
+      },
       geo: new Proxy({}, { get: (_, k) => k }),
       box: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },
       slab: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },

@@ -10,7 +10,7 @@ Random interiors for RPGs and tactical games, made in the browser from a seed. P
 
 | | |
 |---|---|
-| **11 places** | Shop, restaurant, home, hotel, office, library, science lab, prison, dungeon, sewer, cave |
+| **12 places** | Shop, restaurant, home, hotel, office, library, science lab, prison, dungeon, sewer, cave, military |
 | **11 eras** | Medieval, castle, feudal Japan, American West, Victorian, 1950s, Main Street (1950s), 1970s, 1990s, modern, future |
 | **3 sizes** | From a corner shop to a three-level dungeon up to 148 squares across |
 | **4 art styles** | Realistic, comic, 1980s cartoon, modern toon |
@@ -26,6 +26,12 @@ The same choices and seed always give the same interior.
 ![The same rooms in the four art styles](docs/images/styles.jpg)
 
 ![Furniture](docs/images/furniture.jpg)
+
+## Modern military interiors
+
+Choose **Military** under **Place**, then pick **Military Supply Room**, **Command HQ**, **Missile Launch Facility** or **Military Hospital** under **Type**. The [guide](docs/GUIDE.md#military) includes previews and walk-through links for all four.
+
+![Command HQ in Walk mode](docs/images/military-hq.jpg)
 
 ## Main Street
 

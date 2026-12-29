@@ -102,12 +102,18 @@ To take the stairs from floor 0 to floor 1, make floor 1 and look there for the 
 | Dungeon | entrance, stair hall, pillared hall, quarters, treasury, crypt, cavern, shrine, guard room, store, boss lair | enemy, loot, boss |
 | Sewer | entrance, channel, outfall chamber, pump room, cistern, store, rat nest, hideout | enemy, loot, boss |
 | Cave | cavern, deep cavern | enemy, loot, boss |
+| Military Supply Room | supply room, receiving, quartermaster | guard, loot |
+| Command HQ | operations, communications, briefing room | boss, worker, guard |
+| Missile Launch Facility | silo bay, launch control, power plant | guard, worker |
+| Military Hospital | ward, triage, surgery, pharmacy | patient, worker |
+
+A `patient` spot marks the first square of a ward bed. Use the matching `hospitalbed` prop's dimensions and turn to position a character.
 
 `customer`, `worker`, `prisoner`, `bed` and the `boss` of an office, library or lab are often on a chair, sofa or bed: seat the character there. `loot` can be in a chest. Those squares hold furniture, so they are not open floor.
 
 ## Furniture
 
-Each entry in `props` has a `piece` name. `indoors.PIECES` lists all 122 with their size and class:
+Each entry in `props` has a `piece` name. `indoors.PIECES` lists the size and class of each piece.
 
 | Class | Meaning |
 |---|---|

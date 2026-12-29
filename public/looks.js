@@ -120,8 +120,20 @@ function mainStreet(kind, name) {
   return { ...L, wall: ['plaster', '#ffe0a5'], dado: tools ? L.wood : ['paint', cinema ? accent : '#388f88'], trim: ['paint', '#e7a344'],
     floor, ceil: ['plaster', '#fff0cd'], fitting: 'pendant', accent, cinema };
 }
+function military(name) {
+  const medical = name === 'Military Hospital', silo = name === 'Missile Launch Facility', depot = name === 'Military Supply Room';
+  const stripe = medical ? '#148a89' : silo ? '#efa632' : depot ? '#e4bb58' : '#50b5c9';
+  return { ...own('military', 'modern'), lineColour: stripe, height: silo ? 6.6 : 3.2, fitting: medical ? 'panel' : 'strip',
+    wall: medical ? ['smooth', '#eff6ef'] : ['concrete', silo ? '#818991' : depot ? '#cbc7af' : '#79919e'],
+    floor: medical ? ['whitetile', '#cee2e1'] : ['concrete', depot ? '#a29f8a' : '#687580'],
+    ceil: ['smooth', medical ? '#f9fffd' : '#818a8e'], trim: ['paint', stripe],
+    dado: ['paint', medical ? '#93c5be' : silo ? '#323b42' : depot ? '#535f44' : '#243946'],
+    wood: ['paint', medical ? '#e5ebeb' : depot ? '#777957' : '#4b5962'], dark: ['paint', '#252e32'],
+    cloth: ['#475d62', '#56634d', '#485962'], light: medical ? '#f3ffff' : depot ? '#ffebc5' : '#d2eaff',
+    power: silo ? 1.85 : 1.5, ambient: medical ? 0.62 : depot ? 0.48 : 0.38 };
+}
 function look(kind, era, { surface, light, name } = {}) {
-  const L = era === 'mainstreet' ? mainStreet(kind, name) : own(kind, era), S = SURFACES[surface], lamps = LAMPS[light || (S && S.light)];
+  const L = kind === 'military' ? military(name) : era === 'mainstreet' ? mainStreet(kind, name) : own(kind, era), S = SURFACES[surface], lamps = LAMPS[light || (S && S.light)];
   if (S) Object.assign(L, UNDER, { wall: S.wall, floor: S.floor, ceil: S.ceil, dado: S.dado || null, trim: S.trim || null, stone: S.wall, liquid: S.liquid, plain: true }, L.rough && { wall: [S.rock, WHITE], ceil: [S.rock, '#d0d0d0'], floor: [S.ground, WHITE], dado: null, trim: null }, L.den && { den: { wall: [S.rock, WHITE], ceil: [S.rock, '#d0d0d0'], floor: [S.ground, WHITE] } });
   if (lamps) { Object.assign(L, { second: null, flame: null, sky: null }, lamps); L.power *= L.height > 2.8 ? 1.15 : 1; }
   return L;

@@ -5,6 +5,7 @@
 const CUT = 1.1, DOOR = 1.95, UNLIT = ['glow', 'fire', 'lamp'];
 // What gives off light: [height, strength, reach, colour]; without a colour it is the era's lamp colour.
 const LIGHTS = {
+  opsdisplay: [1.7, 0.65, 5, '#6ce4ff'], maptable: [1.2, 0.4, 4, '#64e8de'], silo: [3.8, 1.2, 6, '#ffc28d'],
   lamp: [2, 1, 7.5], sconce: [1.7, 0.85, 7], campfire: [0.6, 1.1, 8], hearth: [0.7, 1, 7, '#ff9a4c'], forge: [0.9, 1, 6, '#ff8a3c'], altar: [1.1, 0.7, 5, '#ffc070'],
   window: [1.6, 0.6, 5, '#e4eeff'], neon: [1.7, 0.5, 4.5, '#ff80d0'], jukebox: [1, 0.6, 4.5, '#ff90a0'], arcade: [1.1, 0.35, 3, '#a0b0ff'], hologram: [0.8, 0.7, 5, '#60f0ff'],
   console: [0.9, 0.4, 3.5, '#90e0c0'], nightstand: [0.95, 0.4, 3.5, '#ffdca0'], serverrack: [1.2, 0.2, 3, '#80c0ff'], teslacoil: [1.6, 0.6, 5, '#b0d8ff'], cryopod: [0.8, 0.45, 4, '#70d8f0'], readingtable: [1, 0.35, 3, '#ffe0a8'], fumehood: [1.2, 0.45, 4], apparatus: [1.3, 0.7, 5.5], stairsup: [2, 0.7, 6, '#e8f0ff'], crystal: [0.5, 0.8, 5.5, '#90c8ff'],
@@ -32,6 +33,69 @@ function makeShapes(THREE) {
   return Object.fromEntries(Object.entries(all).map(([k, g]) => [k, [0, 1, 2, 3].map(n => (g.index ? g.toNonIndexed() : g.clone()).rotateY(n * Math.PI / 2))]));
 }
 
+// Fictional island chart shared by the operations wall and the horizontal briefing table.
+function militaryPanel(design, value) {
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d');
+  const [w, h] = { ops: [1024, 448], chart: [640, 400], monitor: [256, 160], stencil: [192, 64], unit: [512, 100] }[design];
+  canvas.width = w; canvas.height = h;
+  const fill = (colour, x, y, a, b) => { c.fillStyle = colour; c.fillRect(x, y, a, b); };
+  const text = (str, x, y, size, colour = '#c5f6fd') => { c.fillStyle = colour; c.font = 'bold ' + size + 'px monospace'; c.fillText(str, x, y); };
+  const path = (colour, points, solid = false) => {
+    c.beginPath(); for (const [x, y] of points) c.lineTo(x, y);
+    if (solid) { c.fillStyle = colour; c.fill(); }
+    else { c.strokeStyle = colour; c.lineWidth = 3; c.stroke(); }
+  };
+  fill('#0b202c', 0, 0, w, h);
+  if (design === 'unit' || design === 'stencil') {
+    const unit = design === 'unit', med = ['WARD', 'PHARMACY', 'TRIAGE', 'SURGERY', 'NURSES'].includes(value);
+    fill(med ? '#026765' : '#252e30', 0, 0, w, h);
+    fill(med ? '#b6f9df' : '#efb442', 0, 0, w, unit ? 9 : 4);
+    c.textAlign = 'center';
+    text(value, w / 2, unit ? 71 : 49, unit ? Math.min(55, 745 / value.length) : 44, '#fff9df');
+  } else if (design === 'monitor') {
+    text('ECG', 12, 24, 16);
+    text('72', 178, 54, 50, '#89ff99');
+    text('98', 184, 126, 40);
+    for (let i = 0; i < 2; i++) {
+      const x = 8 + i * 76;
+      path('#75ff92', [[x, 68], [x+16, 68], [x+24, 55], [x+31, 78], [x+38, 23], [x+44, 88], [x+52, 68], [x+76, 68]]);
+      path('#62d6ff', [[x, 132], [x+12, 104], [x+22, 99], [x+39, 116], [x+53, 113], [x+76, 132]]);
+    }
+  } else {
+    const wall = design === 'ops';
+    if (wall) {
+      fill('#16394c', 0, 0, w, 50);
+      text(value === 'Command HQ' ? 'JOINT COMMAND   /   SECTOR 07' : 'SILO GROUP   /   SECTOR 07', 20, 34, 25);
+      text('●   STANDBY', 828, 34, 23, '#fbc05e');
+      c.translate(0, 50);
+    }
+    for (const [x, y, r] of [[192, 166, 124], [405, 292, 63], [507, 95, 48]]) {
+      for (let k = 0; k < 4; k++) {
+        const coast = Array.from({ length: 65 }, (_, i) => {
+          const a = i * Math.PI / 32, d = r * (1 + 0.18 * Math.sin(5*a) + 0.14 * Math.cos(11*a)) * (1 - k * 0.23);
+          return [x + d * Math.cos(a), y + d * Math.sin(a) * 0.78];
+        });
+        path(['#4d9b9b', '#346d77', '#285864', '#214450'][k], coast, true);
+      }
+    }
+    for (let x = 0; x < 640; x += 32) fill('#82cfd436', x, 0, 1, 400);
+    for (let y = 0; y < 400; y += 32) fill('#82cfd436', 0, y, 640, 1);
+    const route = [[93, 191], [212, 118], [398, 290], [535, 214]];
+    c.setLineDash([10, 7]); path('#ffcc68', route); c.setLineDash([]);
+    route.forEach(([x, y], i) => { fill('#ffc454', x - 6, y - 6, 12, 12); text('0' + (i + 1), x + 10, y - 8, 17, '#ffdc8c'); });
+    if (wall) {
+      fill('#277481', 640, 0, 3, 400);
+      text('AIR PICTURE', 670, 35, 18);
+      c.strokeStyle = '#378b90'; c.lineWidth = 2;
+      for (const r of [36, 72, 108, 144]) { c.beginPath(); c.arc(832, 209, r, 0, 2*Math.PI); c.stroke(); }
+      fill('#378b90', 680, 209, 304, 2); fill('#378b90', 831, 57, 2, 304);
+      path('#56e6ce', [[832, 209], [933, 108]]);
+      for (const [x, y] of [[795, 103], [845, 156], [873, 275], [731, 247]]) fill('#9dfbe1', x, y, 7, 7);
+    }
+  }
+  return canvas;
+}
+
 // The drawing tools handed to pieces.js: local coordinates, turned and moved into place.
 function painter(B, L, map, p, back = 0) {
   const c = [1, 0, -1, 0][p.turn], s = [0, 1, 0, -1][p.turn], odd = p.turn % 2, cx = p.x + p.w / 2, cz = p.y + p.h / 2;
@@ -43,9 +107,10 @@ function painter(B, L, map, p, back = 0) {
     // Something from models/goods.json, standing at x, y, z. roll turns it like a clock hand, pitch tips it forwards.
     good(name, x, y, z, { tint = '#c8b48c', yaw = 0, roll = 0, pitch = 0, size = 1 } = {}) { (B.goods ||= []).push({ name, tint, at: at([x, y, z]), yaw: p.turn * Math.PI / 2 + yaw, roll, pitch, size }); },
     size: name => measure(goods.high[name]),
-    panel(design, value, x, y, z, w, h) {
-      const canvas = shopArt[design](value);
-      B.panel(design + ':' + value, canvas, (u, v) => at([x + (u - 0.5) * w, y + v * h, z]));
+    panel(design, value, x, y, z, w, h, horizontal = false) {
+      const key = design + ':' + value, cache = B.panels ||= new Map();
+      if (!cache.has(key)) cache.set(key, map.kind === 'military' ? militaryPanel(design, value) : shopArt[design](value));
+      B.panel(key, cache.get(key), (u, v) => at([x + (u - 0.5) * w, horizontal ? y : y + v * h, horizontal ? z + (0.5 - v) * h : z]));
     },
     r: () => noise(n++, 3.7),
     box(mat, tint, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.box(mat, tint, a, y, b, odd ? d : w, h, odd ? w : d); },
@@ -288,6 +353,12 @@ function shell(map, L, base, upper, cap) {
       const wide = acrossX(map, x, y), jamb = L.trim || L.dark;
       upper.box(...L.wall, x + 0.5, DOOR, y + 0.5, 1, H - DOOR, 1);
       for (const s of [-1, 1]) for (const [B, y0, h] of [[base, 0, CUT], [upper, CUT, DOOR - CUT]]) B.box(...jamb, x + 0.5 + (wide ? s * 0.47 : 0), y0, y + 0.5 + (wide ? 0 : s * 0.47), wide ? 0.06 : 1.04, h, wide ? 1.04 : 0.06);
+      if (map.kind === 'military') for (const turn of wide ? [0, 2] : [1, 3]) {
+        const [i, j] = indoors.DIRS[turn];
+        const room = map.rooms.find(r => x - i >= r.x && x - i < r.x + r.w && y - j >= r.y && y - j < r.y + r.h);
+        if (at(x + i, y + j) !== T.WALL) painter(upper, L, map, { x, y, turn, w: 1, h: 1 })
+          .panel('unit', room ? room.type.toUpperCase() : 'EXIT', 0, 2.03, 0.514, 1.9, 0.37);
+      }
       upper.box(...jamb, x + 0.5, DOOR - 0.06, y + 0.5, wide ? 1 : 1.04, 0.06, wide ? 1.04 : 1);
       continue;
     }
@@ -323,7 +394,7 @@ function leaf(B, L, map, kind) {
     for (let n = 0; n < 6; n++) B.box(...(beam && n % 5 ? ['glow', '#ff6a4c'] : m), 0.04 + n * (w - 0.08) / 5, 0.03, 0, n % 5 ? 0.045 : 0.08, h - 0.03, n % 5 ? 0.045 : 0.07);
     return B.box(...m, w - 0.1, 0.82, 0, 0.16, 0.2, 0.1);
   }
-  const iron = map.kind === 'sewer' || (map.underground && ['modern', 'fifties', 'seventies', 'nineties', 'future'].includes(indoors.period(map.era))), out = kind === 'out';
+  const iron = map.kind === 'military' || map.kind === 'sewer' || (map.underground && ['modern', 'fifties', 'seventies', 'nineties', 'future'].includes(indoors.period(map.era))), out = kind === 'out';
   const m = iron ? ['paint', '#6c7674'] : L.style === 'asian' ? ['paint', '#f0e6cc'] : L.style === 'future' ? ['composite', '#e4ecf4'] : L.wood, e = iron ? ['paint', '#4c5452'] : L.dark;
   B.box(...m, w / 2, 0.02, 0, w, h, 0.06);
   if (L.style === 'asian' && !iron) { for (const x of [0.03, 0.31, 0.58, w - 0.03]) B.box(...e, x, 0.02, 0, 0.05, h, 0.08); for (const y of [0.02, 0.5, 1, 1.45, h - 0.04]) B.box(...e, w / 2, y, 0, w, 0.05, 0.08); }
@@ -471,6 +542,11 @@ async function show(el, map, own) {
       // Low-hanging lamps can cover lettering from the entrance.
       q.flush = p.piece === 'lamp' && left && Math.abs(p.x + 0.5 - centre) < 2.3 && Math.abs(p.y - left.y) < 2;
       draw(q);
+    }
+    if (map.kind === 'military' && map.name === 'Military Supply Room') {
+      const hall = map.rooms.find(r => r.type === 'supply room');
+      if (hall) painter(upper, L, map, { x: map.width / 2, y: hall.y, w: 0, h: 0, turn: 0 })
+        .panel('unit', 'FIELD SUPPLY', 0, 1.65, 0.02, 3, 0.6);
     }
     if (left) {
       // A hanging enamel sign over the serving counter. Keep the space underneath clear for walking.
