@@ -90,7 +90,7 @@ The names under **Type**. Homes, sewers and caves have only one type.
 
 ## Main Street
 
-Pick **Main Street (1950s)** under **Era**. Leave **Art** on **Era's own** for the town's warm paper colours, dark outlines and film grain. The 3D preview puts a big-headed clerk behind the counter. Games can use the same spot for their own characters.
+Pick **Main Street (1950s)** under **Era**. Leave **Art** on **Era's own** for the town's warm paper colours, dark outlines and film grain. Like other eras, Main Street leaves the counter free for your game's characters. The exported map marks where the clerk can stand.
 
 Try these links with the [local server](../README.md#run-your-own-copy) running. Each starts at the front door with seed 1957.
 

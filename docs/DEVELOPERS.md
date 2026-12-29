@@ -31,7 +31,7 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', si
 
 For Main Street, pass the exterior's exact landmark name. For example, `indoors.interior({ era: 'mainstreet', name: 'Bijou Theater', seed: 1957, size: 'small' })` selects a shop with a lobby and auditorium. All 30 town sign names work. Most use an existing layout for their trade. The level keeps `era: 'mainstreet'` and defaults to `art: 'comic'`. Keep the town's `shopart.js` and the interior's `comic/` folder in offline builds.
 
-The generator page passes `{ keepers: true }` to `indoors.show` to preview a clerk at the first Main Street service desk. Games can opt in the same way. The clerk is scenery and leaves collision and the exported keeper spot unchanged.
+Main Street starts without people, like every other era. Games can pass `{ keepers: true }` to `indoors.show` to preview a clerk at the first Main Street service desk. The clerk is scenery and leaves collision and the exported keeper spot unchanged.
 
 A level is plain data, described in [Level format](MAP-FORMAT.md). The parts a game needs most:
 

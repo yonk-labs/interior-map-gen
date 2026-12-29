@@ -769,16 +769,26 @@ const LAYOUTS = {
     for (const c of caves) { c.type = c === last ? 'boss lair' : 'cavern'; c.cells = hollow(o, c.w, c.h).map(([x, y]) => [x + c.x, y + c.y]); if (c.cells.length < c.w * c.h * 0.4) return null; }
     for (const r of rooms) p.room(r.type, r.x, r.y, r.w, r.h);
     for (const c of caves) for (const [x, y] of c.cells) p.set(x, y, t.FLOOR);
-    for (const n of nodes) if (n.kind === 'maze') for (let k = 0; k < 4; k++) p.set(n.x + (k & 1), n.y + (k >> 1), t.FLOOR);
+    for (const n of nodes) if (n.kind === 'maze') for (let k = 0; k < 4; k++) {
+      const x = n.x + (k & 1), y = n.y + (k >> 1);
+      p.set(x, y, t.FLOOR);
+      if (n.links.length > 1) p.keep(x, y); // leave room for treasure at dead ends only
+    }
     for (const { a, b, x, y, i, j } of new Set(nodes.flatMap(n => n.links))) {
       const x0 = at(x), y0 = at(y), narrow = a.kind === 'room' || b.kind === 'room', lane = o.int(0, 1); // rooms are entered one at a time
       const gap = (n, l) => i ? [i > 0 ? x0 + 1 + n : x0 - n, y0 + l] : [x0 + l, j > 0 ? y0 + 1 + n : y0 - n]; // n: 1 or 2 squares out from a
-      for (const n of [1, 2]) for (const l of narrow ? [lane] : [0, 1]) p.set(...gap(n, l), t.FLOOR);
+      // Leave a straight step into each room past the threshold, even without a door.
+      // At maze dead ends only the near edge is needed, leaving the far edge for loot.
+      const from = a.kind === 'room' ? -1 : 0, to = b.kind === 'room' ? 4 : 3;
+      for (const l of narrow ? [lane] : [0, 1]) {
+        for (const n of [1, 2]) p.set(...gap(n, l), t.FLOOR);
+        for (let n = from; n <= to; n++) p.keep(...gap(n, l));
+      }
       if (narrow && o.chance(0.6)) p.door(...gap(a.kind === 'room' ? 1 : 2, lane));
       for (const [cave, cx, cy] of [[a, x0, y0], [b, x0 + i * 4, y0 + j * 4]]) if (cave.kind === 'cave') { // dig on until it opens into the cavern
         let [u, v] = [cx, cy];
         const [gx, gy] = cave.cells.reduce((m, c) => Math.hypot(c[0] - cx, c[1] - cy) < Math.hypot(m[0] - cx, m[1] - cy) ? c : m);
-        const dig = () => { for (let k = 0; k < 4; k++) { const c = u + (k & 1), r = v + (k >> 1); if (c >= cave.x && c < cave.x + cave.w && r >= cave.y && r < cave.y + cave.h) p.set(c, r, t.FLOOR); } };
+        const dig = () => { for (let k = 0; k < 4; k++) { const c = u + (k & 1), r = v + (k >> 1); if (c >= cave.x && c < cave.x + cave.w && r >= cave.y && r < cave.y + cave.h) { p.set(c, r, t.FLOOR); p.keep(c, r); } } };
         for (dig(); u !== gx || v !== gy; dig()) if (Math.abs(gx - u) > Math.abs(gy - v)) u += Math.sign(gx - u); else v += Math.sign(gy - v);
       }
     }
@@ -786,6 +796,8 @@ const LAYOUTS = {
     const climbs = (r, to, up) => { for (let n = 0; n < 60; n++) { const turn = o.int(0, 3), [i, j] = DIRS[turn]; if (p.stairs(i < 0 ? r.x + r.w - 1 : i > 0 ? r.x : o.int(r.x + 1, r.x + r.w - 2), j < 0 ? r.y + r.h - 1 : j > 0 ? r.y : o.int(r.y + 1, r.y + r.h - 2), turn, to, up)) return true; } return false; };
     if (!climbs(entry, o.level ? o.level - 1 : 'out', true)) return null;
     if (!deepest && !climbs(last, o.level + 1, false)) return null;
+    p.roomTargets = [];
+    for (const r of p.rooms) if (!keepRoutes(p, r)) return null;
     // Pillars, then what each room is for. Pieces draw differently per era: a coffin here is a cryo pod there.
     const set = { west: 'mine', modern: 'bunker', fifties: 'bunker', seventies: 'bunker', nineties: 'lab', future: 'lab' }[o.era] || 'stone';
     const FILL = {
@@ -798,8 +810,15 @@ const LAYOUTS = {
     const rough = set === 'stone' || set === 'mine';
     for (const r of rooms) {
       const mx = r.x + (r.w >> 1), my = r.y + (r.h >> 1);
-      if (r.type === 'pillared hall') for (let x = r.x + 1; x < r.x + r.w; x += 3) for (let y = r.y + 1; y < r.y + r.h; y += 3) p.put('pillar', x, y);
-      else if (r.w >= 8 && r.h >= 7 && set !== 'lab') for (const x of [r.x + 2, r.x + r.w - 3]) for (const y of [r.y + 2, r.y + r.h - 3]) p.put('pillar', x, y);
+      if (r.type === 'pillared hall') {
+        // Shift the grid if all its usual positions fall on reserved paths.
+        const before = p.props.length;
+        for (const offset of [1, 2, 0]) {
+          for (let x = r.x + offset; x < r.x + r.w; x += 3) for (let y = r.y + offset; y < r.y + r.h; y += 3) p.put('pillar', x, y);
+          if (p.props.length > before) break;
+        }
+        if (p.props.length === before) return null;
+      } else if (r.w >= 8 && r.h >= 7 && set !== 'lab') for (const x of [r.x + 2, r.x + r.w - 3]) for (const y of [r.y + 2, r.y + r.h - 3]) p.put('pillar', x, y);
       if (r === loot) { for (let n = 0; n < 3; n++) if (p.against(o, r, 'chest')) p.spot('loot', mx, my); p.anywhere(o, r, 'crate'); p.anywhere(o, r, 'bones'); }
       if (r === last && deepest) { p.against(o, r, 'throne', 'NEW'); p.spot('boss', mx, my); p.against(o, r, 'chest'); p.anywhere(o, r, 'rug'); for (let n = 0; n < 3; n++) p.anywhere(o, r, 'bones'); }
       for (const q of FILL[r.type] || []) ['coffin', 'altar'].includes(q) ? p.anywhere(o, r, q) : p.against(o, r, q) || p.anywhere(o, r, q);
@@ -936,6 +955,33 @@ const LAYOUTS = {
     return p;
   },
 };
+
+// The maze can loop back to a room from outside. Reserve paths inside it too, so a prop or pool
+// cannot seal off one of its approaches while leaving the whole map connected.
+function keepRoutes(p, room) {
+  const { x, y, w, h } = room, paths = new Map(), targets = [];
+  const floor = (a, b) => p.at(a, b) === t.FLOOR && !p.exits.some(e => e.x === a && e.y === b);
+  let centre, best = Infinity;
+  for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) {
+    if (!floor(a, b)) continue;
+    if (p.kept(a, b)) targets.push(b * p.W + a);
+    if (a === x || b === y || a === x + w - 1 || b === y + h - 1) continue;
+    const d = Math.abs(a - x - (w >> 1)) + Math.abs(b - y - (h >> 1));
+    if (d < best) { best = d; centre = b * p.W + a; }
+  }
+  if (centre === undefined) return false;
+  p.roomTargets.push(centre);
+  paths.set(centre, null);
+  for (const n of paths.keys()) for (const [i, j] of DIRS) {
+    const a = n % p.W + i, b = Math.floor(n / p.W) + j, m = b * p.W + a;
+    if (a >= x && a < x + w && b >= y && b < y + h && !paths.has(m) && floor(a, b)) paths.set(m, n);
+  }
+  for (let n of targets) {
+    if (!paths.has(n)) return false;
+    for (; n !== null; n = paths.get(n)) p.keep(n % p.W, Math.floor(n / p.W));
+  }
+  return true;
+}
 
 // An irregular hollow inside a w x h block of rock: the squares of its largest open part.
 function hollow(o, w, h) {
@@ -1209,7 +1255,11 @@ function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
       for (let i = 0; i < line.length && stands().length < n; i++) for (const [a, c] of DIRS) { const x = line[i][0] + a, y = line[i][1] + c; if (walkable.has(p.at(x, y)) && !p.exits.some(e => e.x === x && e.y === y) && !seen.has(y * W + x)) { seen.add(y * W + x); line.push([x, y]); } }
       return stands().slice(0, n);
     };
-    const all = p.reach().line.map(n => ({ x: n % W, y: Math.floor(n / W) })), far = all.filter(c => p.at(c.x, c.y) === t.FLOOR && !p.exits.some(e => e.x === c.x && e.y === c.y)).reduce((a, c) => Math.hypot(c.x - p.start.x, c.y - p.start.y) > Math.hypot(a.x - p.start.x, a.y - p.start.y) ? c : a, p.start);
+    // Check the finished dungeon, including floor lamps. Each room must be reachable beyond
+    // its threshold from the actual start, without stepping through another floor's exit.
+    const reached = p.reach();
+    if (p.roomTargets && !p.roomTargets.every(reached.has)) continue;
+    const all = reached.line.map(n => ({ x: n % W, y: Math.floor(n / W) })), far = all.filter(c => p.at(c.x, c.y) === t.FLOOR && !p.exits.some(e => e.x === c.x && e.y === c.y)).reduce((a, c) => Math.hypot(c.x - p.start.x, c.y - p.start.y) > Math.hypot(a.x - p.start.x, a.y - p.start.y) ? c : a, p.start);
     // Whoever stands, and loot outside a chest, moves off boulders, tables and stairs to the nearest open floor. Chairs and beds keep their spots.
     const on = (s, names) => p.props.some(q => names.includes(q.piece) && s.x >= q.x && s.x < q.x + q.w && s.y >= q.y && s.y < q.y + q.h);
     const free = new Set(all.filter(c => p.at(c.x, c.y) !== t.DOOR && !on(c, ['stairsup', 'stairsdown'])).map(c => c.y * W + c.x));

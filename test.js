@@ -19,6 +19,37 @@ if (!only) {
   for (let n = Math.min(10, Math.max(1, require('os').cpus().length >> 1)); n > 0; n--) next();
   return;
 }
+// A blocked doorway can still pass the whole-floor check when another passage leads to the same room.
+// Look from the hallway into each room, then walk between its entrances without leaving it or using stairs.
+function checkPassages(map, id, reached) {
+  const { tiles, width: W, exits } = map, { blocked } = require('./public/walk.js');
+  const free = (x, y) => WALKABLE.has(tiles[y][x]) && !exits.some(e => e.x === x && e.y === y);
+  for (const r of map.rooms) {
+    const inside = (x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+    const entries = [];
+    for (const [i, j] of DIRS) for (let k = 0; k < (i ? r.h : r.w); k++) {
+      const x = r.x + (i ? i > 0 ? r.w - 1 : 0 : k), y = r.y + (j ? j > 0 ? r.h - 1 : 0 : k);
+      if (tiles[y + j][x + i] === T.WALL) continue;
+      for (let n = -1; n <= 3; n++) {
+        const a = x + n * i, b = y + n * j;
+        assert(reached.has(b * W + a) && free(a, b) && !blocked(map, a + 0.5, b + 0.5), `${id}: blocked entrance to ${r.type} at ${a},${b}`);
+      }
+      entries.push([x, y]);
+    }
+    assert(entries.length, `${id}: no entrance to ${r.type}`);
+    const todo = [entries[0]], seen = new Set([todo[0][1] * W + todo[0][0]]);
+    for (const [x, y] of todo) for (const [i, j] of DIRS) {
+      const a = x + i, b = y + j, n = b * W + a;
+      if (inside(a, b) && !seen.has(n) && free(a, b)) { seen.add(n); todo.push([a, b]); }
+    }
+    // A reachable doorway alone is insufficient. The player must be able to step into the room.
+    assert(todo.some(([x, y]) => inside(x - 1, y - 1) && inside(x + 1, y + 1) && reached.has(y * W + x)),
+      `${id}: cannot enter ${r.type} at ${r.x},${r.y} from the start`);
+    for (const { stand } of exits) if (inside(stand.x, stand.y)) entries.push([stand.x, stand.y]);
+    for (const [x, y] of entries) assert(seen.has(y * W + x), `${id}: isolated approach in ${r.type} at ${x},${y}`);
+  }
+}
+
 let made = 0;
 for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for (const era of eras) for (let seed = 0; seed < SEEDS; seed++)
   for (let level = 0, levels = 1; level < levels; level++) {
@@ -41,6 +72,7 @@ for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for 
       }
     }
     tiles.forEach((row, y) => row.forEach((t, x) => { if (WALKABLE.has(t)) assert(seen.has(y * W + x), `${id}: cut off at ${x},${y}`); }));
+    if (kind === 'dungeon') checkPassages(map, id, seen);
     // The edge is closed apart from the way out.
     for (let x = 0; x < W; x++) for (const y of [0, H - 1]) assert(tiles[y][x] === T.WALL || ends.has(y * W + x), `${id}: open edge`);
     for (let y = 0; y < H; y++) for (const x of [0, W - 1]) assert(tiles[y][x] === T.WALL || ends.has(y * W + x), `${id}: open edge`);

@@ -120,9 +120,10 @@ New makes get added over time, such as a `couch` where there was a `sofa`. For a
 
 ## What is always true
 
-`test.js` checks these on 27,748 maps:
+`test.js` checks these rules across eras, sizes and seeds.
 
 - Every open square can be reached from `start`, and so can every exit.
+- Dungeon passages stay clear through the first step inside each room or cavern. You can walk between its entrances without leaving the room or taking stairs.
 - Whoever stands is on open floor you can reach: enemies, guards, keepers, shooters, and the boss of a dungeon, sewer or cave. Loot is on open floor or in a chest, never on stairs.
 - Furniture never overlaps, and the eight spawn squares are open.
 - The player starts are different squares of open floor, with no furniture and nobody else on them. Player 1 is on `start`.

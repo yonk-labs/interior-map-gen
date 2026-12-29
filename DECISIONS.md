@@ -39,3 +39,5 @@
 - 2026-12-29: Walk decides for itself whether a new map is the same place (kind, name, era, size, seed and floor). The page no longer tells it.
 - 2026-12-29: No real brands anywhere, not only on weapons. The made grocery shelf copied real cereal boxes and cans, so it is gone. Grocery shops use the bare supermarket shelf, filled from our own goods. Look at the picture painted on every new model before adding it.
 - 2026-12-29: Main Street (`mainstreet`) is a separate era matching the town. It uses 1950s furniture and layout rules, the town's sign artwork and warm comic colours. The Bijou gets its own shop layout. The generator previews a big-headed keeper so games can still supply their own cast. As with earlier additions, a seed that leaves the era open can pick a different place.
+- 2026-12-29: Main Street leaves people to the game, like all other eras. The clerk preview is opt-in through `indoors.show`.
+- 2026-12-29: Dungeon passages and their approaches are reserved before furnishing. Each room and cavern keeps a path between its entrances, even if the maze also offers another route. Regenerating a dungeon seed can move props, stairs and spots.

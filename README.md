@@ -29,7 +29,7 @@ The same choices and seed always give the same interior.
 
 ## Main Street
 
-Choose **Main Street (1950s)** and leave **Art** on **Era's own** for warm ink, enamel signs and big-headed shopkeepers. Try **Restaurant → Rita's Diner** or **Shop → Bijou Theater**. The [guide](docs/GUIDE.md#main-street) has more examples.
+Choose **Main Street (1950s)** and leave **Art** on **Era's own** for warm ink, enamel signs and chrome stools. Try **Restaurant → Rita's Diner** or **Shop → Bijou Theater**. The [guide](docs/GUIDE.md#main-street) has more examples.
 
 ![The counter at Rita's Diner in Walk mode](docs/images/mainstreet-diner.jpg)
 
