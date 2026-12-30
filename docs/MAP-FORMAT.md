@@ -2,7 +2,7 @@
 
 What `indoors.interior()` returns and **Export JSON** saves: one floor of one place, as plain data. It is the town's map format (`houses/docs/MAP-FORMAT.md`) with rooms, furniture, exits and player starts added.
 
-**On this page:** [Fields](#fields) · [Tiles](#tiles) · [Exits and stairs](#exits-and-stairs) · [Player starts](#player-starts) · [Rooms and spots](#rooms-and-spots) · [Furniture](#furniture) · [What is always true](#what-is-always-true) · [Hex games](#hex-games)
+**On this page:** [Fields](#fields) · [Tiles](#tiles) · [Exits and stairs](#exits-and-stairs) · [Catwalks](#catwalks) · [Player starts](#player-starts) · [Rooms and spots](#rooms-and-spots) · [Furniture](#furniture) · [What is always true](#what-is-always-true) · [Hex games](#hex-games)
 
 ```json
 {
@@ -37,6 +37,7 @@ What `indoors.interior()` returns and **Export JSON** saves: one floor of one pl
 | `start` | Where you begin on this floor: just inside the way in, or beside the stairs on the other floors |
 | `spawns` | Four starting squares each for teams A and B |
 | `players` | Starting squares, player 1 first: 4, 8 or 16 by size. See [Player starts](#player-starts) |
+| `deck` | Only in a factory: the catwalks above the floor. See [Catwalks](#catwalks) |
 | `buildings` | Always empty; kept so town code can read the map |
 | `attempt` | How many layouts were thrown away before this one |
 | `art` | `"comic"`, `"cel"` or `"toon"`. Main Street defaults to `"comic"`. Realistic omits this field |
@@ -54,12 +55,12 @@ Interiors use these of the town's tiles. Use the names from `tileNames` rather t
 | `WALL` | no | no | Walls and rock |
 | `DOOR` | yes | no | Doors, and the way out |
 | `TREE` | no | no | Tall furniture: shelves, pillars, wardrobes |
-| `COVER` | no | yes | Low furniture: counters, tables, crates |
+| `COVER` | no | yes | Low furniture: counters, tables, crates. Also a factory's steel stairs |
 | `FENCE` | no | yes | Bars |
 | `WATER` | no | yes | Channels, pools, lava |
 | `BRIDGE` | yes | yes | Crossings |
 
-Everything else is floor. `WALKABLE` and `lineOfSight(tiles, x0, y0, x1, y1)` from `houses/public/town.js` work on these maps as they are.
+Everything else is floor. `WALKABLE` and `lineOfSight(map, x0, y0, x1, y1)` from `houses/public/town.js` work on these maps as they are.
 
 ## Exits and stairs
 
@@ -77,6 +78,27 @@ Every way off a floor is in `exits`:
 | `stand` | Where to put someone who arrives through this exit, and which way they face |
 
 To take the stairs from floor 0 to floor 1, make floor 1 and look there for the exit with `to: 0`. Its `stand` is where you arrive.
+
+## Catwalks
+
+A factory has a second layer over the same squares. `tiles` is the ground floor and works without it.
+
+```json
+"deck": {
+  "height": 4,
+  "tiles": [[...], ...],
+  "stairs": [{ "x": 1, "y": 22, "w": 2, "h": 5, "turn": 0, "foot": { "x": 1, "y": 27 }, "head": { "x": 1, "y": 21 } }],
+  "props": [{ "piece": "console", "x": 30, "y": 4, "w": 2, "h": 1, "turn": 0 }],
+  "spots": [{ "type": "guard", "x": 30, "y": 3 }]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `height` | How far the deck is above the floor, in squares |
+| `tiles` | Tile numbers as above, for the deck: `BRIDGE` is a catwalk, floor is the mezzanine over the offices, `FENCE` is open air behind a rail |
+| `stairs` | Each flight: its squares, the square before the first step (`foot`), the one after the last (`head`), and the way you face coming down (`turn`). A flight is two squares wide, and `foot` and `head` name the first of the two |
+| `props`, `spots` | Furniture, guards and loot up there |
 
 ## Player starts
 
@@ -102,6 +124,7 @@ To take the stairs from floor 0 to floor 1, make floor 1 and look there for the 
 | Dungeon | entrance, stair hall, pillared hall, quarters, treasury, crypt, cavern, shrine, guard room, store, boss lair | enemy, loot, boss |
 | Sewer | entrance, channel, outfall chamber, pump room, cistern, store, rat nest, hideout | enemy, loot, boss |
 | Cave | cavern, deep cavern | enemy, loot, boss |
+| Factory | factory floor, works office, store room, break room, tool room | worker, boss, customer, guard, loot; guards and loot on the deck too |
 | Military Supply Room | supply room, receiving, quartermaster | guard, loot |
 | Command HQ | operations, communications, briefing room | boss, worker, guard |
 | Missile Launch Facility | silo bay, launch control, power plant | guard, worker |
@@ -131,6 +154,7 @@ New makes get added over time, such as a `couch` where there was a `sofa`. For a
 - Every open square can be reached from `start`, and so can every exit.
 - Dungeon passages stay clear through the first step inside each room or cavern. You can walk between its entrances without leaving the room or taking stairs.
 - Whoever stands is on open floor you can reach: enemies, guards, keepers, shooters, and the boss of a dungeon, sewer or cave. Loot is on open floor or in a chest, never on stairs.
+- Every square of a factory's catwalks can be reached by its stairs, and there are at least two flights.
 - Furniture never overlaps, and the eight spawn squares are open.
 - The player starts are different squares of open floor, with no furniture and nobody else on them. Player 1 is on `start`.
 - Every room has furniture in it, apart from passages, hallways, landings, stairwells, entrances and sewer channels.

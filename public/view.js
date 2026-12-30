@@ -6,6 +6,7 @@ const CUT = 1.1, DOOR = 1.95, UNLIT = ['glow', 'fire', 'lamp'];
 // What gives off light: [height, strength, reach, colour]; without a colour it is the era's lamp colour.
 const LIGHTS = {
   opsdisplay: [1.7, 0.65, 5, '#6ce4ff'], maptable: [1.2, 0.4, 4, '#64e8de'], silo: [3.8, 1.2, 6, '#ffc28d'],
+  highbay: [7.4, 1.1, 15], highwindow: [5.8, 0.5, 8, '#dce8ff'], vat: [2.1, 0.8, 6.5, '#ff8a3c'], boiler: [0.9, 0.5, 4.5, '#ff9a4c'],
   lamp: [2, 1, 7.5], sconce: [1.7, 0.85, 7], campfire: [0.6, 1.1, 8], hearth: [0.7, 1, 7, '#ff9a4c'], forge: [0.9, 1, 6, '#ff8a3c'], altar: [1.1, 0.7, 5, '#ffc070'],
   window: [1.6, 0.6, 5, '#e4eeff'], neon: [1.7, 0.5, 4.5, '#ff80d0'], jukebox: [1, 0.6, 4.5, '#ff90a0'], arcade: [1.1, 0.35, 3, '#a0b0ff'], hologram: [0.8, 0.7, 5, '#60f0ff'],
   console: [0.9, 0.4, 3.5, '#90e0c0'], nightstand: [0.95, 0.4, 3.5, '#ffdca0'], serverrack: [1.2, 0.2, 3, '#80c0ff'], teslacoil: [1.6, 0.6, 5, '#b0d8ff'], cryopod: [0.8, 0.45, 4, '#70d8f0'], readingtable: [1, 0.35, 3, '#ffe0a8'], fumehood: [1.2, 0.45, 4], apparatus: [1.3, 0.7, 5.5], stairsup: [2, 0.7, 6, '#e8f0ff'], crystal: [0.5, 0.8, 5.5, '#90c8ff'],
@@ -97,24 +98,24 @@ function militaryPanel(design, value) {
 }
 
 // The drawing tools handed to pieces.js: local coordinates, turned and moved into place.
-function painter(B, L, map, p, back = 0) {
+function painter(B, L, map, p, back = 0, up = 0) { // up: how high the floor it stands on is
   const c = [1, 0, -1, 0][p.turn], s = [0, 1, 0, -1][p.turn], odd = p.turn % 2, cx = p.x + p.w / 2, cz = p.y + p.h / 2;
-  const at = ([x, y, z]) => [cx + x * c + (z - back) * s, y, cz - x * s + (z - back) * c];
+  const at = ([x, y, z]) => [cx + x * c + (z - back) * s, y + up, cz - x * s + (z - back) * c];
   let n = map.seed * 31 + p.x * 131 + p.y * 977 + 1;
   const q = {
     L, glow: (p.x + p.y) % 2 && L.second || L.light, era: indoors.period(map.era), name: indoors.trade(map.era, map.name), // neon alternates between two colours
-    level: map, geo: shapes, walled: back > 0, few: L.quality === 'low',
+    level: map, w: p.w, geo: shapes, walled: back > 0, few: L.quality === 'low',
     // Something from models/goods.json, standing at x, y, z. roll turns it like a clock hand, pitch tips it forwards.
     good(name, x, y, z, { tint = '#c8b48c', yaw = 0, roll = 0, pitch = 0, size = 1 } = {}) { (B.goods ||= []).push({ name, tint, at: at([x, y, z]), yaw: p.turn * Math.PI / 2 + yaw, roll, pitch, size }); },
     size: name => measure(goods.high[name]),
     panel(design, value, x, y, z, w, h, horizontal = false) {
       const key = design + ':' + value, cache = B.panels ||= new Map();
-      if (!cache.has(key)) cache.set(key, map.kind === 'military' ? militaryPanel(design, value) : shopArt[design](value));
+      if (!cache.has(key)) cache.set(key, ['military', 'factory'].includes(map.kind) ? militaryPanel(design, value) : shopArt[design](value));
       B.panel(key, cache.get(key), (u, v) => at([x + (u - 0.5) * w, horizontal ? y : y + v * h, horizontal ? z + (0.5 - v) * h : z]));
     },
     r: () => noise(n++, 3.7),
-    box(mat, tint, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.box(mat, tint, a, y, b, odd ? d : w, h, odd ? w : d); },
-    shape(mat, tint, geometry, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.shape(mat, tint, geometry[p.turn], a, y, b, odd ? d : w, h, odd ? w : d); },
+    box(mat, tint, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.box(mat, tint, a, y + up, b, odd ? d : w, h, odd ? w : d); },
+    shape(mat, tint, geometry, x, y, z, w, h, d) { const [a, , b] = at([x, y, z]); B.shape(mat, tint, geometry[p.turn], a, y + up, b, odd ? d : w, h, odd ? w : d); },
     // Only the front and top of a box, and the sides asked for (toward -x, toward +x): for things packed in rows. Negative d faces it the other way.
     slab(mat, tint, x, y, z, w, h, d, low, high) {
       const s = Math.sign(d), a = x - s * w / 2, b = x + s * w / 2, f = z + d / 2, k = z - d / 2, face = (...c) => B.quad(mat, tint, ...c.map(at)), side = (e, k, f) => face([e, y, f], [e, y, k], [e, y + h, k], [e, y + h, f]);
@@ -136,7 +137,14 @@ function painter(B, L, map, p, back = 0) {
 // Works out which lamps reach any point. Walls stop light; a closed door lets a little through.
 // Fills `out` with ambient light, lamp light, and the direction the lamp light mostly comes from (3 numbers each).
 function lighting(THREE, map, L) {
-  const W = map.width, tile = (x, y) => map.tiles[y]?.[x] ?? T.WALL, near = Array.from({ length: W * map.height }, () => []);
+  const { deck } = map, ground = lights(THREE, map, L, map.tiles, map.props); if (!deck) return ground;
+  // Above the deck the rooms underneath are gone, and so is their light.
+  const above = lights(THREE, map, L, deck.tiles, [...map.props.filter(p => !lofty(map, p.x, p.y)), ...deck.props.map(p => ({ ...p, up: deck.height }))]);
+  return (x, y, ...rest) => (y > deck.height - 0.01 ? above : ground)(x, y, ...rest);
+}
+const lofty = (map, x, y) => ![undefined, T.WALL, T.FENCE, T.BRIDGE].includes(map.deck?.tiles[y]?.[x]); // the mezzanine, not the catwalks
+function lights(THREE, map, L, tiles, props) {
+  const W = map.width, tile = (x, y) => tiles[y]?.[x] ?? T.WALL, deck = tiles === map.tiles && map.deck, near = Array.from({ length: W * map.height }, () => []);
   const lamp = (x, z, [y, strength, reach, colour], other) => {
     const c = new THREE.Color(colour || (other && L.second) || L.light), k = strength * L.power / Math.max(c.r, c.g, c.b), light = { x, y, z, reach, c: [c.r * k, c.g * k, c.b * k], lum: (c.r + c.g + c.b) * k / 3 };
     for (let ty = Math.floor(z - reach); ty <= z + reach; ty++) for (let tx = Math.floor(x - reach); tx <= x + reach; tx++) {
@@ -152,9 +160,9 @@ function lighting(THREE, map, L) {
       if (through) near[ty * W + tx].push([light, through]);
     }
   };
-  for (const p of map.props) {
-    const s = LIGHTS[p.piece]; if (!s) continue;
-    const wall = indoors.PIECES[p.piece][2] === 'wall' ? 0.25 : 0, sky = p.piece === 'window' && L.sky;
+  for (const p of props) {
+    let s = LIGHTS[p.piece]; if (!s) continue; if (p.up) s = [s[0] + p.up, ...s.slice(1)];
+    const wall = indoors.PIECES[p.piece][2] === 'wall' ? 0.25 : 0, sky = ['window', 'highwindow'].includes(p.piece) && L.sky;
     lamp(p.x + p.w / 2 - Math.sin(p.turn * Math.PI / 2) * wall, p.y + p.h / 2 - Math.cos(p.turn * Math.PI / 2) * wall, sky ? [...s.slice(0, 3), L.sky] : s, (p.x + p.y) % 2);
   }
   for (const e of map.exits) if (e.to === 'out' && tile(e.x, e.y) === T.DOOR) lamp(e.stand.x + 0.5, e.stand.y + 0.5, [2, 0.5, 5, L.sky || '#e8f0ff']);
@@ -162,6 +170,7 @@ function lighting(THREE, map, L) {
   const base = new THREE.Color(L.sky || L.light).lerp(new THREE.Color('#c8d4f0'), L.sky ? 0.2 : 0.55), amb = [base.r, base.g, base.b].map(v => v * L.ambient);
   return (x, y, z, nx, ny, nz, out, o) => {
     const px = x + nx * 0.3 - 0.5, pz = z + nz * 0.3 - 0.5, ix = Math.floor(px), iz = Math.floor(pz);
+    const under = deck && ![undefined, T.WALL, T.FENCE].includes(deck.tiles[Math.floor(z + nz * 0.3)]?.[Math.floor(x + nx * 0.3)]); // in the shadow of the deck
     let sum = 0, r = 0, g = 0, b = 0, fx = 0, fy = 0, fz = 0, lum = 0;
     for (let k = 0; k < 4; k++) {
       const tx = ix + (k & 1), ty = iz + (k >> 1), w = Math.abs(1 - (k & 1) - (px - ix)) * Math.abs(1 - (k >> 1) - (pz - iz));
@@ -170,7 +179,7 @@ function lighting(THREE, map, L) {
       for (const [l, through] of near[ty * W + tx]) {
         const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, fade = 1 - d2 / (l.reach * l.reach);
         if (fade <= 0) continue;
-        const v = w * through * fade * fade, d = Math.sqrt(d2 + 0.05), t = v * l.lum / d;
+        const v = w * through * fade * fade * (under && l.y > deck.height ? 0.4 : 1), d = Math.sqrt(d2 + 0.05), t = v * l.lum / d;
         r += l.c[0] * v; g += l.c[1] * v; b += l.c[2] * v; lum += v * l.lum; fx += dx * t; fy += dy * t; fz += dz * t;
       }
     }
@@ -275,6 +284,7 @@ function caverns(map) {
 // Floors, walls and ceilings.
 function shell(map, L, base, upper, cap) {
   const W = map.width, H = L.height, at = (x, y) => map.tiles[y]?.[x] ?? T.WALL, solid = (x, y) => at(x, y) === T.WALL;
+  const lid = (x, y) => lofty(map, x, y) ? map.deck.height - 0.12 : null; // the rooms below a mezzanine are as high as it is
   const wet = v => v === T.WATER || v === T.BRIDGE, liquid = L.liquid || ['water', L.water || '#3c6470'], hole = new Set(), floors = new Map(), deep = caverns(map), wild = (x, y) => deep[y * W + x] || 0;
   for (const p of map.props) if (p.piece === 'stairsdown') for (let y = p.y; y < p.y + p.h; y++) for (let x = p.x; x < p.x + p.w; x++) hole.add(y * W + x);
   for (const r of map.rooms) { const f = looks.roomFloor(L, r.type); if (f) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) floors.set(y * W + x, f); }
@@ -314,6 +324,7 @@ function shell(map, L, base, upper, cap) {
   else if (L.rough) bands.splice(0, 1, [0, 0.55, L.wall], [0.55, CUT, L.wall]);
   const rise = L.trim && !L.vault ? H - 0.1 : 'top';
   const high = L.strip ? [[CUT, 2.25, L.wall], [2.25, 2.29, ['glow', L.strip]], [2.29, rise, L.wall]] : [[CUT, 1.9, L.wall], [1.9, rise, L.wall]];
+  if (H > 7) high.splice(-1, 1, ...[[high.at(-1)[0], 4], [4, 6.5], [6.5, rise]].map(([a, b]) => [a, b, L.wall])); // light is stored at the corners, so tall walls need more of them
   if (rise !== 'top') high.push([rise, 'top', L.trim]);
   const rock = L.den?.wall, rockLow = rock && [[0, 0.55, rock], [0.55, CUT, rock]], rockHigh = rock && [[CUT, 1.9, rock], [1.9, 'top', rock]];
 
@@ -327,9 +338,11 @@ function shell(map, L, base, upper, cap) {
       for (const [i, j] of indoors.DIRS) {
         if (solid(x + i, y + j)) continue;
         const cx = x + 0.5 + i / 2, cz = y + 0.5 + j / 2, a = [cx - j / 2, cz + i / 2], b = [cx + j / 2, cz - i / 2], m = [cx, cz];
-        const cave = wild(x + i, y + j);
-        for (const [list, B] of [[cave ? rockLow : bands, base], [cave ? rockHigh : high, upper]]) for (const [y0, y1, [mat, tint]] of list)
+        const cave = wild(x + i, y + j), low = lid(x, y) ? map.deck.height : lid(x + i, y + j);
+        for (const [list, B] of [[cave ? rockLow : bands, base], [cave ? rockHigh : high, upper]]) for (let [y0, y1, [mat, tint]] of list) {
+          if (low) { if (y0 >= low) continue; y1 = y1 === 'top' ? low : Math.min(y1, low); }
           for (const [p, q, n] of [[a, m, 0], [m, b, 1]]) B.quad(mat, L.paper && n && mat === L.wall[0] && tint === L.wall[1] ? L.paper : tint, spot(...p, y0), spot(...q, y0), spot(...q, y1), spot(...p, y1));
+        }
         if (L.posts && (x + y) % 3 === 0) for (const [B, y0, h] of [[base, 0, CUT], [upper, CUT, H - CUT]]) B.box('timber', L.props ? '#8c6440' : L.dark[1], cx + i * 0.05, y0, cz + j * 0.05, i ? 0.1 : 0.15, h, j ? 0.1 : 0.15);
       }
       continue;
@@ -353,9 +366,9 @@ function shell(map, L, base, upper, cap) {
     }
     if (v === T.DOOR && !barred(map, x, y)) {
       const wide = acrossX(map, x, y), jamb = L.trim || L.dark;
-      upper.box(...L.wall, x + 0.5, DOOR, y + 0.5, 1, H - DOOR, 1);
+      upper.box(...L.wall, x + 0.5, DOOR, y + 0.5, 1, (lid(x, y) ? map.deck.height - 0.02 : H) - DOOR, 1);
       for (const s of [-1, 1]) for (const [B, y0, h] of [[base, 0, CUT], [upper, CUT, DOOR - CUT]]) B.box(...jamb, x + 0.5 + (wide ? s * 0.47 : 0), y0, y + 0.5 + (wide ? 0 : s * 0.47), wide ? 0.06 : 1.04, h, wide ? 1.04 : 0.06);
-      if (map.kind === 'military') for (const turn of wide ? [0, 2] : [1, 3]) {
+      if (['military', 'factory'].includes(map.kind)) for (const turn of wide ? [0, 2] : [1, 3]) {
         const [i, j] = indoors.DIRS[turn];
         const room = map.rooms.find(r => x - i >= r.x && x - i < r.x + r.w && y - j >= r.y && y - j < r.y + r.h);
         if (at(x + i, y + j) !== T.WALL) painter(upper, L, map, { x, y, turn, w: 1, h: 1 })
@@ -366,11 +379,41 @@ function shell(map, L, base, upper, cap) {
     }
     if (v === T.FENCE || v === T.DOOR) bars(map, L, base, upper, x, y);
     for (let k = 0; k < 4; k++) { // quartered like the walls, so no gaps show where they meet
-      const a = x + (k & 1) / 2, b = y + (k >> 1) / 2;
-      upper.quad(...(wild(x, y) ? L.den.ceil : L.ceil), spot(a, b, 'top'), spot(a + 0.5, b, 'top'), spot(a + 0.5, b + 0.5, 'top'), spot(a, b + 0.5, 'top'));
+      const a = x + (k & 1) / 2, b = y + (k >> 1) / 2, top = lid(x, y) || 'top';
+      upper.quad(...(wild(x, y) ? L.den.ceil : L.ceil), spot(a, b, top), spot(a + 0.5, b, top), spot(a + 0.5, b + 0.5, top), spot(a, b + 0.5, top));
     }
     if (L.beams && !wild(x, y) && y % 3 === 1) upper.box(...L.dark, x + 0.5, H - 0.2, y + 0.5, 1, 0.2, 0.2);
   }
+}
+
+// The second layer: catwalks with their rails (`B`, always shown), and the mezzanine, the walls round it and the roof frame (`upper`).
+function decking(map, L, B, upper) {
+  const { deck } = map, Y = deck.height, H = L.height, W = map.width, at = (x, y) => deck.tiles[y]?.[x] ?? T.WALL, whole = inked || plain; // drawn styles and simple quality get plates, not slats
+  const steps = (x, y, i, j) => deck.stairs.some(s => indoors.DIRS[s.turn][0] === i && indoors.DIRS[s.turn][1] === j && x + i >= s.x && x + i < s.x + s.w && y + j >= s.y && y + j < s.y + s.h);
+  const quarters = f => { for (const a of [0, 0.5]) for (const b of [0, 0.5]) f(a, b); }, plate = ['steel', inked ? '#ffffff' : '#c0c4c4'], steel = L.steel || L.dark, rail = L.rail || L.metal;
+  deck.tiles.forEach((row, y) => row.forEach((v, x) => {
+    if (v === T.WALL || v === T.FENCE) return;
+    if (v !== T.BRIDGE) {
+      quarters((a, b) => { for (const [h, m] of [[Y, map.surface ? L.floor : L.loft || L.floor], [H, L.ceil]]) upper.quad(...m, [x + a, h, y + b], [x + a, h, y + b + 0.5], [x + a + 0.5, h, y + b + 0.5], [x + a + 0.5, h, y + b]); });
+      for (const [i, j] of indoors.DIRS) if (at(x + i, y + j) === T.WALL) for (const [y0, y1] of [[Y, 5.2], [5.2, 6.5], [6.5, H]]) for (const n of [-0.5, 0]) {
+        const p = (n, h) => [x + 0.5 + i / 2 - j * n, h, y + 0.5 + j / 2 + i * n];
+        upper.quad(...L.wall, p(n, y0), p(n + 0.5, y0), p(n + 0.5, y1), p(n, y1));
+      }
+    } else if (whole) quarters((a, b) => B.box(...plate, x + a + 0.25, Y - 0.05, y + b + 0.25, 0.5, 0.05, 0.5));
+    else { for (let n = 0; n < 7; n++) B.box(...plate, x + 0.5, Y - 0.05, y + (n + 0.5) / 7, 1, 0.05, 0.09); for (const a of [0.02, 0.5]) B.box(...steel, x + a, Y - 0.15, y + 0.5, 0.06, 0.1, 1); }
+    for (const [i, j] of indoors.DIRS) {
+      const n = at(x + i, y + j), side = (m, out, y0, w, h, d, along = 0) => B.box(...m, x + 0.5 + i * out + Math.abs(j) * along, y0, y + 0.5 + j * out + Math.abs(i) * along, i ? d : w, h, i ? w : d);
+      if (n === T.FENCE || (n === T.WALL && v === T.BRIDGE)) side(steel, 0.46, Y - 0.26, 1, 0.26, 0.08);
+      if (n !== T.FENCE || steps(x, y, i, j)) continue;
+      side(rail, 0.46, Y + 0.98, 1, 0.055, 0.055); side(rail, 0.46, Y + 0.52, 1, 0.04, 0.04); side(steel, 0.47, Y, 1, 0.12, 0.02);
+      if ((x + y) % 2) for (const along of [-0.47, 0.47]) side(rail, 0.46, Y, 0.05, 1, 0.05, along);
+    }
+  }));
+  for (let y = 3; y < map.height - 1; y += 4) { // roof trusses
+    for (const h of [H - 1, H - 0.14]) upper.box(...steel, W / 2, h, y, W - 2, 0.12, 0.14);
+    for (let x = 1; x < W - 2; x += 2) { upper.tube(...steel, [x, H - 0.94, y], [x + 1, H - 0.1, y], 0.04, 0.04); upper.tube(...steel, [x + 1, H - 0.1, y], [Math.min(x + 2, W - 1), H - 0.94, y], 0.04, 0.04); }
+  }
+  for (const x of [1.14, W - 1.14]) upper.box(...steel, x, 6.66, map.height / 2, 0.28, 0.24, map.height - 2); // what the crane runs on
 }
 
 const barred = (map, x, y) => indoors.DIRS.some(([i, j]) => map.tiles[y + j]?.[x + i] === T.FENCE);
@@ -396,7 +439,7 @@ function leaf(B, L, map, kind) {
     for (let n = 0; n < 6; n++) B.box(...(beam && n % 5 ? ['glow', '#ff6a4c'] : m), 0.04 + n * (w - 0.08) / 5, 0.03, 0, n % 5 ? 0.045 : 0.08, h - 0.03, n % 5 ? 0.045 : 0.07);
     return B.box(...m, w - 0.1, 0.82, 0, 0.16, 0.2, 0.1);
   }
-  const iron = map.kind === 'military' || map.kind === 'sewer' || (map.underground && ['modern', 'fifties', 'seventies', 'nineties', 'future'].includes(indoors.period(map.era))), out = kind === 'out';
+  const iron = ['military', 'factory'].includes(map.kind) || map.kind === 'sewer' || (map.underground && ['modern', 'fifties', 'seventies', 'nineties', 'future'].includes(indoors.period(map.era))), out = kind === 'out';
   const m = iron ? ['paint', '#6c7674'] : L.style === 'asian' ? ['paint', '#f0e6cc'] : L.style === 'future' ? ['composite', '#e4ecf4'] : L.wood, e = iron ? ['paint', '#4c5452'] : L.dark;
   B.box(...m, w / 2, 0.02, 0, w, h, 0.06);
   if (L.style === 'asian' && !iron) { for (const x of [0.03, 0.31, 0.58, w - 0.03]) B.box(...e, x, 0.02, 0, 0.05, h, 0.08); for (const y of [0.02, 0.5, 1, 1.45, h - 0.04]) B.box(...e, w / 2, y, 0, w, 0.05, 0.08); }
@@ -413,7 +456,7 @@ function swing(at) {
   const { THREE } = world, pose = new THREE.Object3D(), walking = !!at;
   for (const { meshes, list } of doors) {
     list.forEach((d, i) => {
-      const cx = d.x + 0.5, cz = d.y + 0.5, open = !walking || d.shut ? 0 : Math.max(0, Math.min(1, (1.75 - Math.hypot(at.x - cx, at.z - cz)) / 0.8));
+      const cx = d.x + 0.5, cz = d.y + 0.5, open = !walking || d.shut || at.y > 1 ? 0 : Math.max(0, Math.min(1, (1.75 - Math.hypot(at.x - cx, at.z - cz)) / 0.8));
       const side = !walking ? 1 : d.wide ? (at.z > cz ? 1 : -1) : (at.x > cx ? -1 : 1);
       pose.position.set(d.wide ? d.x + 0.06 : cx, 0, d.wide ? cz : d.y + 0.06);
       pose.rotation.y = (d.wide ? 0 : -Math.PI / 2) + side * open * 1.5;
@@ -513,6 +556,7 @@ async function show(el, map, own) {
   const against = p => { const a = p.turn * Math.PI / 2; return map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL; }; // its back to a wall
   if (!drawn && map.era !== 'mainstreet') for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, map.kind); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
   L.quality = quality;
+  if (drawn) for (const k of ['wall', 'ceil']) if (L[k][0] === 'corrugated') L[k] = ['metal', L[k][1]]; // the drawn corrugated tile is floor plate
   await world.quality(quality); // the town's own switch: model folder, sharpness, shared textures
   for (const name of wanted.keys()) PROPS[name] ||= [1, 0.7];
   await Promise.all([...wanted.keys()].map(world.load));
@@ -524,9 +568,11 @@ async function show(el, map, own) {
     for (const k in SCALE) SCALE[k] *= 1.7;
     for (const k in stock) SCALE[k] = stock[k][3];
     if (drawn) for (const k of [...Object.keys(outdoors), ...Object.keys(stock)]) SCALE[k] = comic.scale(k) || SCALE[k];
-    const [base, upper, cap] = [0, 0, 0].map(() => builder(THREE, surface));
+    const [base, upper, cap, deck] = [0, 0, 0, 0].map(() => builder(THREE, surface));
     shell(map, L, base, upper, cap);
+    if (map.deck) decking(map, L, deck, upper);
     const deep = caverns(map), rocky = { ...L, rough: true, stone: L.den?.wall || L.stone }; // furniture in a cavern is drawn as it is in a cave
+    const low = map.deck && { ...L, height: map.deck.height - 0.12 }, loft = map.deck && { ...L, height: L.height - map.deck.height }; // rooms under the mezzanine, and what stands on it
     const service = { shop: 'counter', restaurant: 'bar', office: 'reception', hotel: 'reception', library: 'reception' }[map.kind];
     const counters = map.era === 'mainstreet' && service ? map.props.filter(p => p.piece === service) : [];
     // Some lobbies have two desks with a passage between. Hang the sign over the first run.
@@ -540,12 +586,13 @@ async function show(el, map, own) {
     for (const p of map.props) {
       const bare = modelled.has(p), draw = bare ? pieces.STOCK[modelled.get(p)] : pieces.DRAW[p.piece]; if (!draw) continue;
       const type = indoors.PIECES[p.piece][2], behind = BACK[p.piece] && against(p);
-      const q = painter(type === 'wall' || type === 'ceiling' ? upper : base, deep[p.y * map.width + p.x] ? rocky : L, map, p, behind ? BACK[p.piece] * (bare ? 0.8 : 1) : 0);
+      const q = painter(type === 'wall' || type === 'ceiling' ? upper : base, deep[p.y * map.width + p.x] ? rocky : lofty(map, p.x, p.y) ? low : L, map, p, behind ? BACK[p.piece] * (bare ? 0.8 : 1) : 0);
       q.first = p === left;
       // Low-hanging lamps can cover lettering from the entrance.
       q.flush = p.piece === 'lamp' && left && Math.abs(p.x + 0.5 - centre) < 2.3 && Math.abs(p.y - left.y) < 2;
       draw(q);
     }
+    for (const p of map.deck?.props || []) pieces.DRAW[p.piece](painter(upper, loft, map, p, 0, map.deck.height));
     if (map.kind === 'military' && map.name === 'Military Supply Room') {
       const hall = map.rooms.find(r => r.type === 'supply room');
       if (hall) painter(upper, L, map, { x: map.width / 2, y: hall.y, w: 0, h: 0, turn: 0 })
@@ -565,7 +612,7 @@ async function show(el, map, own) {
       const keeper = map.spots.find(s => s.type === 'keeper');
       if (L.keepers && keeper) pieces.keeper(painter(base, L, map, { ...keeper, w: 1, h: 1, turn: 0 }));
     }
-    group.add(...[[base, 'base'], [upper, 'upper']].map(([B, name]) => { const g = bake(THREE, finish(B, name), light), things = lay(THREE, B.goods, light, quality); if (things.length) g.add(...things); return g; }), finish(cap, 'cap'));
+    group.add(...[[base, 'base'], [upper, 'upper'], ...(map.deck ? [[deck, 'deck']] : [])].map(([B, name]) => { const g = bake(THREE, finish(B, name), light), things = lay(THREE, B.goods, light, quality); if (things.length) g.add(...things); return g; }), finish(cap, 'cap'));
 
     // Door leaves, one shape per kind.
     const kinds = {};

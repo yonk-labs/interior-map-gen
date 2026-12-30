@@ -238,7 +238,7 @@ export default function comic(world) {
     lamp.left = lamp.bottom = -reach; lamp.right = lamp.top = reach;
     lamp.position.set(x, 0, z).addScaledVector(sun, 90); lamp.lookAt(x, 0, z); lamp.updateProjectionMatrix(); lamp.updateMatrixWorld();
     const hidden = [], hide = o => { if (o.visible) { o.visible = false; hidden.push(o); } }, { background, fog } = scene, was = renderer.getRenderTarget();
-    for (const g of level.group.children) if (g.name !== 'base') hide(g); else g.children.forEach(o => { if (o.isLOD) hide(o); });
+    for (const g of level.group.children) if (!['base', 'deck'].includes(g.name)) hide(g); else g.children.forEach(o => { if (o.isLOD) hide(o); });
     scene.overrideMaterial = blocker; scene.background = null; shared.shadow.value = null;
     renderer.setRenderTarget(cast); renderer.clear(); straight(scene, lamp); renderer.setRenderTarget(was);
     scene.overrideMaterial = null; Object.assign(scene, { background, fog }); hidden.forEach(o => { o.visible = true; });
@@ -246,7 +246,7 @@ export default function comic(world) {
   }
 
   function render(camera, out) {
-    const u = paper, low = level.quality === 'low', near = camera.isPerspectiveCamera && camera.position.y < 3, whole = Math.max(level.width, level.height) * 0.75 + 2;
+    const u = paper, low = level.quality === 'low', near = camera.isPerspectiveCamera && camera.position.y < 3 + level.deck, whole = Math.max(level.width, level.height) * 0.75 + 2;
     if (shared.shadowSize.value) { // sharp around the walker; the whole level from above
       const [x, z, reach] = near && whole > 18 ? [camera.position.x, camera.position.z, 18] : [level.width / 2, level.height / 2, whole];
       if (!around || around.reach !== reach || Math.hypot(around.x - x, around.z - z) > 5) shadows(x, z, reach);
@@ -294,7 +294,7 @@ export default function comic(world) {
     scale: name => { const { tiles, surfaces } = books[style]; return surfaces[name]?.[2] || tiles[surfaces[name]?.[0]]?.[0]; }, // squares per repeat
     enter(group, map, quality, style) {
       if (style === 'comic' && map.era === 'mainstreet') style = 'mainstreet';
-      level = { style, group, width: map.width, height: map.height, quality }; around = null;
+      level = { style, group, width: map.width, height: map.height, deck: map.deck?.height || 0, quality }; around = null;
       const wide = { high: 4096, medium: 2048, low: 0 }[quality], samples = quality === 'low' ? 0 : 4;
       shared.shadowSize.value = wide; if (wide && cast.width !== wide) cast.setSize(wide, wide);
       if (room.samples !== samples) { room.samples = samples; room.dispose(); }

@@ -2,13 +2,30 @@
 (() => {
   const R = 0.27, EYE = 1.44, SPEED = 3.6; // an indoor square is half a town square, so everything is twice the town's
   const solid = (map, x, y) => !(typeof module !== 'undefined' ? require('./houses/town.js') : { WALKABLE }).WALKABLE.has(map.tiles[y]?.[x]) || map.exits.some(e => e.to === 'out' && e.x === x && e.y === y);
-  const blocked = (map, x, z) => [-R, R].some(i => [-R, R].some(j => solid(map, Math.floor(x + i), Math.floor(z + j))));
+  // The steel stairs to a deck at this point, and where on a flight a point is: how far up, 0 to 1, and how far from its middle line.
+  const flight = (map, x, z) => map.deck?.stairs.find(s => x >= s.x && x < s.x + s.w && z >= s.y && z < s.y + s.h);
+  function along(s, x, z) {
+    const a = s.turn * Math.PI / 2, dx = x - s.x - s.w / 2, dz = z - s.y - s.h / 2;
+    return { up: 0.5 - (dx * Math.sin(a) + dz * Math.cos(a)) / Math.max(s.w, s.h), aside: Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) };
+  }
+  // The height of the floor here for someone at height y: the ground, a stair or the deck. Null where they cannot stand.
+  function footing(map, x, z, y = 0) {
+    const s = flight(map, x, z), { height, tiles } = map.deck || {}, i = Math.floor(x), j = Math.floor(z);
+    if (s) { const h = along(s, x, z).up * height; return Math.abs(h - y) < 1 ? h : null; }
+    if (y < 1) return solid(map, i, j) ? null : 0;
+    return y > height - 1 && !solid({ tiles, exits: [] }, i, j) ? height : null;
+  }
+  // All four corners of you need a floor, and on stairs you stay between the handrails.
+  const blocked = (map, x, z, y) => [-R, R].some(i => [-R, R].some(j => {
+    const s = flight(map, x + i, z + j);
+    return footing(map, x + i, z + j, y) === null || (s && along(s, x, z).aside > Math.min(s.w, s.h) / 2 - R + 1e-6);
+  }));
   // Where you stand after arriving from another floor: beside the stairs that lead back there.
   function arrive(map, from) {
     const s = (from !== undefined && map.exits.find(e => e.to === from)?.stand) || map.start;
-    return { x: s.x + 0.5, z: s.y + 0.5, yaw: s.turn * Math.PI / 2 };
+    return { x: s.x + 0.5, z: s.y + 0.5, yaw: s.turn * Math.PI / 2, y: 0 };
   }
-  if (typeof module !== 'undefined') { module.exports = { solid, blocked, arrive, R }; return; }
+  if (typeof module !== 'undefined') { module.exports = { solid, blocked, footing, arrive, R }; return; }
 
   const keys = new Set(), MOVES = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
   let map, el, at, on = false, saved, pitch = 0, last = 0, hooks, busy = false;
@@ -18,8 +35,8 @@
 
   function look() {
     const c = world.camera, flat = Math.cos(pitch);
-    c.position.set(at.x, EYE, at.z);
-    c.lookAt(at.x + Math.sin(at.yaw) * flat, EYE + Math.sin(pitch), at.z + Math.cos(at.yaw) * flat);
+    c.position.set(at.x, at.y + EYE, at.z);
+    c.lookAt(at.x + Math.sin(at.yaw) * flat, at.y + EYE + Math.sin(pitch), at.z + Math.cos(at.yaw) * flat);
     indoors.swing(at);
     world.draw();
   }
@@ -34,8 +51,9 @@
     const f = held('w', 'arrowup') - held('s', 'arrowdown') - stick.y, s = held('d') - held('a') + stick.x;
     const v = SPEED * (held('shift') ? 2 : 1) * dt / Math.max(1, Math.hypot(f, s)); // a half-pushed stick walks slowly
     const dx = (Math.sin(at.yaw) * f - Math.cos(at.yaw) * s) * v, dz = (Math.cos(at.yaw) * f + Math.sin(at.yaw) * s) * v;
-    if (!blocked(map, at.x + dx, at.z)) at.x += dx; // one axis at a time, so you slide along walls
-    if (!blocked(map, at.x, at.z + dz)) at.z += dz;
+    if (!blocked(map, at.x + dx, at.z, at.y)) at.x += dx; // one axis at a time, so you slide along walls
+    if (!blocked(map, at.x, at.z + dz, at.y)) at.z += dz;
+    at.y = footing(map, at.x, at.z, at.y);
     look();
     const stairs = map.exits.find(e => e.to !== 'out' && e.x === Math.floor(at.x) && e.y === Math.floor(at.z));
     if (stairs) { last = 0; busy = true; return hooks.floor(stairs.to); }

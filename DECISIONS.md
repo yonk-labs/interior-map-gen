@@ -44,3 +44,6 @@
 - 2026-12-30: Matt asked for the town's noir here. As in the town it is an overlay, not an art style or an era: it works over all of them and never changes the level. The controls, link names and palettes are the town's (`houses/noir.js`). The 3D pass is our own, because the town's is set for four outdoor lights and rooms have sixteen kinds of lamp.
 - 2026-12-30: In noir a game's own models are printed with the room, unlike in comic, so its people match. The grid and the player starts keep their colours.
 - 2026-12-30: Noir keeps crimson for details. Where the walls themselves are red, such as brick, they print black and white.
+- 2026-12-30: Matt asked for a factory with a tall ceiling and catwalks to climb, and chose a real second layer (his option 1) over catwalks as a separate floor or raised walkways that are solid underneath. The layer is `deck`, an extra field; `tiles` stays a complete ground floor, so games that ignore `deck` still work.
+- 2026-12-30: Factory types are the town's hall names: Foundry, Ironworks, Assembly, Workshop. They exist from Victorian on. Those names without a place now open a factory; `kind: 'shop'` with Foundry still gives the shop.
+- 2026-12-30: Rails always stop you: nobody falls or jumps from a catwalk. Every factory has at least two flights of stairs, so nobody can be trapped up there.

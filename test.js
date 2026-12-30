@@ -1,11 +1,11 @@
 // node test.js [seeds per kind, era and size, default 50] [one kind] [one size] [one era].
 // Without a kind, everything runs, split over several processes.
 const assert = require('assert');
-const { interior, litFrom, PIECES, KINDS, ERAS, SIZES, NAMES, DIRS, ARTS, period, trade } = require('./public/interior.js');
+const { interior, sees, litFrom, PIECES, KINDS, ERAS, SIZES, NAMES, DIRS, ARTS, period, trade } = require('./public/interior.js');
 const { T, WALKABLE, lineOfSight, ERAS: townEras } = require('./public/houses/town.js');
 
 const SEEDS = +process.argv[2] || 50, only = process.argv[3], sizes = process.argv[4] ? [process.argv[4]] : SIZES, eras = process.argv[5] ? [process.argv[5]] : ERAS, stats = {};
-const erasFor = kind => kind === 'military' ? ['modern'] : ERAS;
+const erasFor = kind => kind === 'military' ? ['modern'] : kind === 'factory' ? Object.keys(NAMES.factory) : ERAS;
 const line = (kind, s) => console.log(`${kind.padEnd(17)} ${String(s.maps).padStart(5)} maps · ${(s.props / s.maps).toFixed(0)} pieces · ${(s.open / s.maps).toFixed(0)} open squares · retries mean ${(s.tries / s.maps).toFixed(2)}, worst ${s.worst}`);
 if (!only) {
   let busy = 0;
@@ -51,9 +51,45 @@ function checkPassages(map, id, reached) {
   }
 }
 
+// A factory's catwalks: walked with the page's own walking code, up every flight and to every square, and nobody can step off.
+function checkDeck(map, id, reached, size) {
+  const { deck, tiles, width: W } = map, { blocked, footing } = require('./public/walk.js'), up = (x, y) => WALKABLE.has(deck.tiles[y]?.[x]);
+  assert(deck.stairs.length === (size === 'large' ? 3 : 2) && deck.tiles.length === map.height && deck.tiles.every(r => r.length === W), `${id}: deck`);
+  const seen = new Set(), line = [];
+  for (const s of deck.stairs) {
+    const [i, j] = DIRS[s.turn], side = [Math.abs(j), Math.abs(i)], at = n => [s.foot.x + 0.5 + side[0] / 2 - i * n, s.foot.y + 0.5 + side[1] / 2 - j * n];
+    assert(reached.has(s.foot.y * W + s.foot.x) && up(s.head.x, s.head.y), `${id}: stairs from nowhere`);
+    for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) assert(tiles[y][x] === T.COVER && deck.tiles[y][x] === T.FENCE, `${id}: something on the stairs`);
+    for (const back of [false, true]) { // up, then down again
+      let y = back ? deck.height : 0;
+      for (let k = 0; k <= 60; k++) {
+        const [x, z] = at((back ? 60 - k : k) / 10); assert(!blocked(map, x, z, y), `${id}: stuck on the stairs at ${x},${z}`); y = footing(map, x, z, y);
+        if (k > 5 && k < 55) for (const n of [-1, 1]) assert(blocked(map, x + side[0] * n, z + side[1] * n, y), `${id}: through the handrail at ${x},${z}`);
+      }
+      assert.strictEqual(y, back ? 0 : deck.height, `${id}: the stairs end in the air`);
+    }
+    line.push([s.head.x, s.head.y]);
+  }
+  for (const [x, y] of line) if (up(x, y) && !seen.has(y * W + x)) { seen.add(y * W + x); for (const [i, j] of DIRS) line.push([x + i, y + j]); }
+  const flight = (x, y, i, j) => deck.stairs.some(s => DIRS[s.turn][0] === i && DIRS[s.turn][1] === j && x + i >= s.x && x + i < s.x + s.w && y + j >= s.y && y + j < s.y + s.h);
+  deck.tiles.forEach((row, y) => row.forEach((v, x) => {
+    assert(!(x === 0 || y === 0 || x === W - 1 || y === map.height - 1) || v === T.WALL, `${id}: open edge up there`);
+    if (!WALKABLE.has(v)) return;
+    assert(seen.has(y * W + x), `${id}: no way to the deck at ${x},${y}`);
+    for (const [i, j] of DIRS) if (!up(x + i, y + j) && !flight(x, y, i, j)) assert(blocked(map, x + 0.5 + i * 0.3, y + 0.5 + j * 0.3, deck.height), `${id}: over the rail at ${x},${y}`);
+  }));
+  for (const s of deck.spots) assert(seen.has(s.y * W + s.x), `${id}: ${s.type} cannot be reached up there`);
+  assert(deck.spots.some(s => s.type === 'guard') && deck.spots.some(s => s.type === 'loot'), `${id}: nobody or nothing up there`);
+  for (const q of deck.props) for (let x = q.x; x < q.x + q.w; x++) assert.strictEqual(deck.tiles[q.y][x], PIECES[q.piece][2] === 'low' ? T.COVER : T.TREE, `${id}: ${q.piece} up there on the wrong tile`);
+  // You look down on the floor from it, and whoever you see can see you.
+  const all = [...seen].map(n => [n % W, Math.floor(n / W), true]), floor = [...reached.keys()].map(n => [n % W, Math.floor(n / W)]); let views = 0;
+  for (let k = 0; k < 60; k++) { const a = all[k * 37 % all.length], b = floor[k * 101 % floor.length], v = sees(map, a, b); assert.strictEqual(v, sees(map, b, a), `${id}: sight between levels not mutual`); views += v; }
+  assert(views, `${id}: nothing to see from the deck`);
+}
+
 let made = 0;
 for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for (const era of eras.filter(e => erasFor(kind).includes(e)))
-  for (const name of kind === 'military' ? NAMES.military.modern : [undefined]) for (let seed = 0; seed < SEEDS; seed++)
+  for (const name of ['military', 'factory'].includes(kind) ? NAMES[kind][era] : [undefined]) for (let seed = 0; seed < SEEDS; seed++)
   for (let level = 0, levels = 1; level < levels; level++) {
     const map = interior({ kind, size, era, seed, level, name }), { tiles, width: W, height: H, start, exits, props, spots, spawns, players } = map;
     const id = `${name || kind}/${size}/${era}/${seed}/${level}`;
@@ -75,6 +111,7 @@ for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for 
     }
     tiles.forEach((row, y) => row.forEach((t, x) => { if (WALKABLE.has(t)) assert(seen.has(y * W + x), `${id}: cut off at ${x},${y}`); }));
     if (kind === 'dungeon') checkPassages(map, id, seen);
+    if (kind === 'factory') { assert.strictEqual(map.name, name); checkDeck(map, id, seen, size); } else assert(!('deck' in map), `${id}: a deck`);
     if (kind === 'military') {
       assert.strictEqual(map.name, name);
       for (const s of spots.filter(s => s.type === 'worker' || s.type === 'boss'))
@@ -128,9 +165,9 @@ for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for 
     }
     assert(exits.some(e => e.to === (level ? level - 1 : 'out')), `${id}: no way back`);
     if (level < levels - 1) assert(exits.some(e => e.to === level + 1), `${id}: no way on`);
-    const lamps = props.filter(q => ['lamp', 'sconce', 'campfire'].includes(q.piece));
+    const lamps = props.filter(q => ['lamp', 'sconce', 'campfire', 'highbay'].includes(q.piece));
     let dark = 0, open = 0;
-    tiles.forEach((row, y) => row.forEach((v, x) => { if (v === T.FLOOR) { open++; if (!lamps.some(l => Math.hypot(l.x - x, l.y - y) < 8 && litFrom(tiles, l.x, l.y, x, y))) dark++; } }));
+    tiles.forEach((row, y) => row.forEach((v, x) => { if (v === T.FLOOR) { open++; if (!lamps.some(l => Math.hypot(l.x - x, l.y - y) < (l.piece === 'highbay' ? 12 : 8) && litFrom(tiles, l.x, l.y, x, y))) dark++; } }));
     assert(lamps.length && dark / open < 0.03, `${id}: ${dark} of ${open} squares see no lamp`);
     const [a, b] = [spawns.A[0], spawns.B[0]];
     assert.strictEqual(lineOfSight(map, ...a, ...b), lineOfSight(map, ...b, ...a), `${id}: sight not mutual`);
@@ -167,6 +204,16 @@ for (const size of SIZES) for (let seed = 0; seed < 40; seed++) {
   const { props, tiles } = interior({ kind: 'shop', name: 'Gun Range', size, seed }), lanes = props.filter(q => q.piece === 'lane');
   for (const l of lanes) assert(props.some(q => q.piece === 'target' && q.x === l.x && q.y < l.y - 1), `gun range ${size} ${seed}: no target in lane ${l.x}`);
   assert(tiles[lanes[0].y].some(v => v === T.FLOOR), `gun range ${size} ${seed}: no way past the booths`);
+}
+// The town's names for its halls open a factory, and what an older request asked for stays what it was.
+for (const [era, names] of Object.entries(NAMES.factory)) for (const name of names) for (const seed of [1, 2, 3]) assert.deepStrictEqual([interior({ name, seed }).kind, interior({ name, era, seed }).kind, interior({ name, era, seed }).era], ['factory', 'factory', era], name);
+assert.strictEqual(interior({ kind: 'shop', era: 'victorian', name: 'Foundry', seed: 1 }).kind, 'shop'); assert.notStrictEqual(interior({ era: 'medieval', name: 'Workshop', seed: 1 }).kind, 'factory');
+for (let seed = 0; seed < 20; seed++) assert(NAMES.factory[interior({ kind: 'factory', era: 'medieval', seed }).era], 'a medieval factory');
+// Sight between levels, on a bare floor with one catwalk two squares wide, a tall crate and a wall.
+{
+  const rows = f => Array.from({ length: 5 }, (_, y) => Array.from({ length: 16 }, (_, x) => x === 15 ? T.WALL : f(x, y))), hall = { tiles: rows(x => x === 9 ? T.TREE : T.FLOOR), deck: { height: 4, tiles: rows(x => x < 2 ? T.BRIDGE : T.FENCE) } }, from = [1, 2, true];
+  assert(!sees(hall, from, [1, 2]) && !sees(hall, from, [2, 2]), 'through the floor you stand on'); assert(sees(hall, from, [5, 2]) && sees(hall, from, [8, 2]), 'down to the floor');
+  assert(!sees(hall, from, [10, 2]) && sees(hall, [0, 1, true], [1, 3, true]), 'behind a crate, and along the catwalk'); assert(!sees(hall, [0, 2, true], [2, 2]), 'under the far edge');
 }
 // A laboratory: whoever works there sits at a bench, and a bigger one has a test chamber with its machine. The town's Library opens a library.
 for (const size of SIZES) for (let seed = 0; seed < 40; seed++) {
@@ -277,11 +324,11 @@ const missing = new Set(), use = (id, [m, tint]) => {
   if (!['glow', 'fire', 'paint', 'leaf', 'checker', 'glass'].includes(m) ) drawn(m);
 };
 assert.deepStrictEqual(Object.keys(DRAW).sort(), Object.keys(PIECES).sort(), 'every piece has a drawing');
-const looksTried = [...NAMES.military.modern.map(name => ['military', 'modern', { name }]), ...['shop', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave'].flatMap(k => ERAS.map(e => [k, e, {}])),
+const looksTried = [...NAMES.military.modern.map(name => ['military', 'modern', { name }]), ...['shop', 'library', 'lab', 'prison', 'dungeon', 'sewer', 'cave', 'factory'].flatMap(k => erasFor(k).map(e => [k, e, {}])),
   ...Object.keys(SURFACES).flatMap(surface => [['shop', 'modern', { surface }], ['cave', 'castle', { surface }]]), ...NAMES.shop.mainstreet.map(name => ['shop', 'mainstreet', { name }]), ...NAMES.shop.modern.map(name => ['shop', 'modern', { name }]), ...Object.keys(LAMPS).map(light => ['dungeon', 'castle', { light }])];
 for (const [kind, era, pick] of looksTried) {
   const L = look(kind, era, pick), of = `${kind}/${era}/${pick.surface || pick.light || ''}`;
-  for (const part of ['wall', 'floor', 'ceil', 'trim', 'dado', 'dark']) if (L[part]) use(`${of} ${part}`, L[part]);
+  for (const part of ['wall', 'floor', 'ceil', 'trim', 'dado', 'dark', 'steel', 'rail', 'loft']) if (L[part]) use(`${of} ${part}`, L[part]);
   for (const piece in DRAW) for (const few of [false, true]) {
     const [w, d, type] = PIECES[piece], id = `${piece} in ${of}`, solid = type === 'low' || type === 'tall';
     let n = 7;
@@ -295,7 +342,7 @@ for (const [kind, era, pick] of looksTried) {
         point(x - w / 2, y, horizontal ? z - h / 2 : z);
         point(x + w / 2, horizontal ? y : y + h, horizontal ? z + h / 2 : z);
       },
-      geo: new Proxy({}, { get: (_, k) => k }),
+      w, geo: new Proxy({}, { get: (_, k) => k }),
       box: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },
       slab: (m, t, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b, z + c / 2); },
       shape: (m, t, g, x, y, z, a, b, c) => { use(id, [m, t]); point(x - a / 2, y, z - c / 2); point(x + a / 2, y + b / 2, z + c / 2); },

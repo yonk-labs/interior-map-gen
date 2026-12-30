@@ -29,6 +29,23 @@ WALK = """async ([gx, gy, seconds = 40]) => {
   return { floor: level.level, changed: level !== here, fps: Math.round(steps / (performance.now() - begun) * 1000), inWall, walked: first - left, left, stall: Math.round(stall), reached: Math.floor(indoors.where().x) === gx && Math.floor(indoors.where().z) === gy };
 }"""
 
+# On the second layer: a way over its squares, then through points at any height with the same keys, and a run into the rails on every side.
+ROUTE = "([fx, fy, tx, ty]) => { const W = level.width, from = new Map([[fy * W + fx, -1]]), line = [[fx, fy]], out = []; for (const [x, y] of line) for (const [i, j] of indoors.DIRS) { const n = (y + j) * W + x + i; if (WALKABLE.has(level.deck.tiles[y + j]?.[x + i]) && !from.has(n)) { from.set(n, y * W + x); line.push([x + i, y + j]); } } for (let n = ty * W + tx; n >= 0; n = from.get(n)) out.unshift([n % W + .5, Math.floor(n / W) + .5]); return out; }"
+FOLLOW = """async ([points]) => {
+  const key = (type, k) => dispatchEvent(new KeyboardEvent(type, { key: k })), held = new Set(), end = performance.now() + 25000;
+  const hold = (k, on) => { if (on !== held.has(k)) { key(on ? 'keydown' : 'keyup', k); on ? held.add(k) : held.delete(k); } };
+  let stuck = false;
+  for (const [x, z] of points) while (!stuck) {
+    const p = indoors.where(), dx = x - p.x, dz = z - p.z; if (Math.hypot(dx, dz) < 0.16) break;
+    const turn = Math.atan2(Math.sin(Math.atan2(dx, dz) - p.yaw), Math.cos(Math.atan2(dx, dz) - p.yaw));
+    hold('ArrowLeft', turn > 0.06); hold('ArrowRight', turn < -0.06); hold('w', Math.abs(turn) < 0.35);
+    stuck = performance.now() > end; await new Promise(requestAnimationFrame);
+  }
+  for (const k of [...held]) hold(k, false);
+  await new Promise(requestAnimationFrame); return { ...indoors.where(), stuck };
+}"""
+PUSH = "async () => { const key = (type, k) => dispatchEvent(new KeyboardEvent(type, { key: k })), at = []; for (const k of ['w', 'd', 's', 'a']) { key('keydown', 'Shift'); key('keydown', k); for (const end = performance.now() + 700; performance.now() < end;) { await new Promise(requestAnimationFrame); at.push(indoors.where().y); } key('keyup', k); key('keyup', 'Shift'); } return [Math.min(...at), Math.max(...at)]; }"
+
 async def main():
     problems, done = [], []
     async with async_playwright() as p:
@@ -73,6 +90,38 @@ async def main():
             await tab.goto(f'{URL}?kind={kind}&size={size}&era={era}&seed={seed}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
             r = await tab.evaluate(WALK, await tab.evaluate("[...level.spawns.B[0], 15]"))
             check(r['walked'] > 30 and r['stall'] < 1500 and r['inWall'] == 0, f'{size} {kind}: walked without getting stuck {r}')
+            await browser.close()
+
+        # Up the steel stairs of a factory, along the catwalk, into its rails, down again and underneath, all by keyboard.
+        async def climb(size, era, seed, name):
+            browser, tab = await page(); what = f'{size} {name}'
+            await tab.goto(f'{URL}?kind=factory&size={size}&era={era}&seed={seed}&name={name}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
+            s = await tab.evaluate("(() => { const s = level.deck.stairs[0], [i, j] = indoors.DIRS[s.turn], a = Math.abs(j) / 2, b = Math.abs(i) / 2; return { foot: [s.foot.x + .5 + a, s.foot.y + .5 + b], head: [s.head.x + .5 + a, s.head.y + .5 + b], far: [...level.deck.tiles.flatMap((r, y) => r.flatMap((v, x) => v === T.BRIDGE && Math.hypot(x - s.head.x, y - s.head.y) > 5 ? [[x, y]] : []))].sort((p, q) => Math.hypot(p[0] - s.head.x, p[1] - s.head.y) - Math.hypot(q[0] - s.head.x, q[1] - s.head.y))[0], squares: [[s.foot.x, s.foot.y], [s.head.x, s.head.y]] }; })()")
+            mid = [(a + b) / 2 for a, b in zip(s['foot'], s['head'])]
+            r = await tab.evaluate(WALK, s['squares'][0]); check(r.get('reached'), f'{what}: walked to the steel stairs {r}')
+            half = await tab.evaluate(FOLLOW, [[s['foot'], mid]]); top = await tab.evaluate(FOLLOW, [[s['head']]])
+            check(1.5 < half['y'] < 2.5 and top['y'] == 4, f"{what}: climbed smoothly to the catwalk, {half['y']:.2f} half way and {top['y']} at the top")
+            eye = await tab.evaluate("world.camera.position.y"); check(abs(eye - 5.44) < 0.01, f'{what}: looks from eye height up there, {eye:.2f}')
+            along = await tab.evaluate(FOLLOW, [[*await tab.evaluate(ROUTE, [*s['squares'][1], *s['far']])]]); check(along['y'] == 4 and not along.get('stuck'), f'{what}: walked along the catwalk')
+            low = await tab.evaluate(PUSH); check(low == [4, 4], f'{what}: running into the rails never leaves the catwalk {low}')
+            back = await tab.evaluate("(() => { const w = indoors.where(); return [Math.floor(w.x), Math.floor(w.z)]; })()")
+            down = await tab.evaluate(FOLLOW, [[*await tab.evaluate(ROUTE, [*back, *s['squares'][1]]), s['head'], mid, s['foot']]]); check(down['y'] < 0.3 and not down.get('stuck'), f"{what}: came down again, to {down['y']:.2f}")
+            under = await tab.evaluate("(() => { const w = indoors.where(), c = []; level.deck.tiles.forEach((r, y) => r.forEach((v, x) => { if (v === T.BRIDGE && level.tiles[y][x] === T.FLOOR) c.push([x, y]); })); return c.sort((p, q) => Math.hypot(p[0] - w.x, p[1] - w.z) - Math.hypot(q[0] - w.x, q[1] - w.z))[0]; })()")
+            r = await tab.evaluate(WALK, under); check(r.get('reached') and await tab.evaluate("indoors.where().y") == 0, f'{what}: and walked underneath it')
+            await browser.close()
+
+        # The catwalks on the page's maps, and the eras a factory has.
+        async def factory():
+            browser, tab = await page(); await tab.goto(f'{URL}?kind=factory&size=medium&era=modern&seed=5&name=Assembly&view=tactical'); await tab.wait_for_function("!!level")
+            spot = "(up => { const r = document.getElementById('map').getBoundingClientRect(), k = r.width / level.width, tiles = (up ? level.deck : level).tiles; for (let y = Math.floor(level.height * .6); y < level.height; y++) for (let x = level.width >> 1; x < level.width; x++) if (tiles[y][x] === (up ? T.BRIDGE : T.FLOOR)) return [r.left + (x + .5) * k, r.top + (y + .5) * k]; })"
+            plain = await tab.locator('#map').screenshot(); await tab.mouse.move(*await tab.evaluate(spot + '(false)')); below = await tab.locator('#map').screenshot()
+            await tab.select_option('#stand', 'deck'); await tab.mouse.move(*await tab.evaluate(spot + '(true)')); above = await tab.locator('#map').screenshot()
+            check(len({plain, below, above}) == 3 and await tab.is_visible('#standBox'), 'tactical shows what you see from the floor and from the catwalk')
+            check(await tab.evaluate("[...document.getElementById('era').options].filter(o => o.disabled).map(o => o.value).join()") == 'castle,medieval,japan,west,mainstreet', 'a factory offers only the eras that had them')
+            await tab.select_option('#view', '3d'); await tab.wait_for_function(READY); await tab.select_option('#grid', 'square'); await tab.wait_for_timeout(300)
+            seen = await tab.evaluate("(() => { let x, y; level.deck.tiles.some((r, j) => { x = r.findIndex((v, i) => v === T.BRIDGE && i > level.width / 2 - 2); y = j; return x >= 0 && level.deck.tiles[y][x] === T.BRIDGE; }); const v = new world.THREE.Vector3(x + .5, level.deck.height, y + .5).project(world.camera), r = document.getElementById('view3d').getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height, indoors.label(x, y)]; })()")
+            await tab.mouse.move(seen[0], seen[1]); await tab.wait_for_timeout(100); cell = await tab.inner_text('#cell'); check(f'{seen[2]}, catwalk' in cell, f'the grid names catwalk squares: {cell}')
+            await tab.goto(f'{URL}?name=Foundry&era=modern&size=small&seed=2'); await tab.wait_for_function(READY, timeout=20000); check(await tab.input_value('#kind') == 'factory', "the town's Foundry opens a factory")
             await browser.close()
 
         # Full-size window, on its own, after the rest: is it smooth?
@@ -252,12 +301,12 @@ async def main():
             problems[found:] = [x for x in problems[found:] if '404' not in x]; check(len(problems) == found, 'a noir link still opens the place when the town copy is from before noir')
             await browser.close()
 
-        jobs = [controls(), quality(), comic(), noir(), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11), stairs('library', 'large', 'victorian', 4), stairs('lab', 'large', 'future', 4),
+        jobs = [controls(), quality(), comic(), noir(), factory(), climb('small', 'victorian', 3, 'Ironworks'), climb('medium', 'modern', 5, 'Assembly'), climb('large', 'seventies', 2, 'Foundry'), climb('large', 'future', 7, 'Workshop'), cross('factory', 'large', 'nineties', 4), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11), stairs('library', 'large', 'victorian', 4), stairs('lab', 'large', 'future', 4),
                 cross('shop', 'small', 'west', 4), cross('shop', 'medium', 'modern', 4, 'Gun Range'), cross('shop', 'large', 'modern', 4, 'Hardware Store'), cross('shop', 'large', 'modern', 4, 'Clothing Store'), cross('shop', 'small', 'comicmedieval', 4, 'Tailor'), cross('office', 'medium', 'comicfuture', 4), cross('home', 'medium', 'cel', 4), cross('shop', 'medium', 'toon', 4, 'Clothing Store'), cross('shop', 'medium', 'comic', 4, 'Record Store'), cross('restaurant', 'large', 'fifties', 2), cross('prison', 'large', 'modern', 4), cross('library', 'small', 'japan', 2), cross('lab', 'small', 'medieval', 1), cross('sewer', 'medium', 'modern', 3), explore('dungeon', 'large', 'medieval', 6)]
         for r in await asyncio.gather(*map(taking_turns, jobs), return_exceptions=True):
             if isinstance(r, Exception): problems.append(f'{type(r).__name__}: {str(r)[:300]}')
-        for place in (('dungeon', 'large', 'castle', 3, 'hex'), ('office', 'large', 'modern', 3), ('library', 'large', 'modern', 7), ('lab', 'large', 'medieval', 2), ('cave', 'large', 'west', 3), ('shop', 'large', 'modern', 3, '', '', 'Clothing Store'), ('shop', 'large', 'nineties', 3, '', '', 'Grocery'), ('office', 'large', 'modern', 3, '', 'comic'), ('lab', 'large', 'medieval', 2, '', 'comic'), ('office', 'large', 'modern', 3, '', 'cel'), ('lab', 'large', 'medieval', 2, '', 'toon'), ('office', 'large', 'modern', 3, '', '', '', 'noir'), ('lab', 'large', 'medieval', 2, '', 'comic', '', 'noir')): await smooth(*place)
+        for place in (('dungeon', 'large', 'castle', 3, 'hex'), ('office', 'large', 'modern', 3), ('library', 'large', 'modern', 7), ('lab', 'large', 'medieval', 2), ('cave', 'large', 'west', 3), ('shop', 'large', 'modern', 3, '', '', 'Clothing Store'), ('shop', 'large', 'nineties', 3, '', '', 'Grocery'), ('office', 'large', 'modern', 3, '', 'comic'), ('lab', 'large', 'medieval', 2, '', 'comic'), ('office', 'large', 'modern', 3, '', 'cel'), ('lab', 'large', 'medieval', 2, '', 'toon'), ('office', 'large', 'modern', 3, '', '', '', 'noir'), ('lab', 'large', 'medieval', 2, '', 'comic', '', 'noir'), ('factory', 'large', 'modern', 2), ('factory', 'large', 'victorian', 2, 'square'), ('factory', 'large', 'modern', 2, '', 'comic')): await smooth(*place)
     print('\n'.join('ok    ' + d for d in done)); print('\n'.join('FAIL  ' + x for x in problems))
     sys.exit(bool(problems))
 
-asyncio.run(asyncio.wait_for(main(), 180))
+asyncio.run(asyncio.wait_for(main(), 240))

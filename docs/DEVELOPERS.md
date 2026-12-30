@@ -2,7 +2,7 @@
 
 How to use the generator in a game, and how to change it. For the page itself, see the [guidebook](GUIDE.md).
 
-**On this page:** [Make a level](#make-a-level) · [Use what is in it](#use-what-is-in-it) · [Show it in 3D](#show-it-in-3d) · [All the calls](#all-the-calls) · [Noir](#noir) · [Add your own models](#add-your-own-models) · [Seeds and updates](#seeds-and-updates) · [Ship it offline](#ship-it-offline) · [Files](#files) · [How it works](#how-it-works) · [Tests](#tests) · [Publishing](#publishing) · [Add things](#add-things) · [Licences](#licences)
+**On this page:** [Make a level](#make-a-level) · [Use what is in it](#use-what-is-in-it) · [Show it in 3D](#show-it-in-3d) · [All the calls](#all-the-calls) · [Catwalks](#catwalks) · [Noir](#noir) · [Add your own models](#add-your-own-models) · [Seeds and updates](#seeds-and-updates) · [Ship it offline](#ship-it-offline) · [Files](#files) · [How it works](#how-it-works) · [Tests](#tests) · [Publishing](#publishing) · [Add things](#add-things) · [Licences](#licences)
 
 It is plain HTML and JavaScript with no build step. It draws with the town's own 3D code, textures and three.js: `public/houses` and `public/textures` are links into `../houses`, a copy of the [town generator](https://github.com/Yonk-labs/exterior-map-gen).
 
@@ -14,7 +14,7 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', si
 
 | Option | Values | If left out |
 |---|---|---|
-| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave military` | The seed picks, or `name` decides |
+| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave military factory` | The seed picks, or `name` decides |
 | `name` | A type, such as `Smithy`. [All of them](GUIDE.md#eras-and-types) | The seed picks |
 | `era` | `medieval castle japan west victorian fifties mainstreet seventies nineties modern future`, or a [town era](GUIDE.md#art-styles) such as `cel` | The seed picks |
 | `size` | `small medium large` | The seed picks. An American West jail is always small |
@@ -30,6 +30,8 @@ const map = indoors.interior({ kind: 'shop', name: 'Smithy', era: 'medieval', si
 ## Use what is in it
 
 Use `indoors.interior({ kind: 'military', name: 'Command HQ', size: 'medium', seed: 7 })` for a modern military interior. A [facility name](GUIDE.md#military) alone also selects the correct kind and era. Omitting the name with `kind: 'military'` lets the seed choose a facility. All four use the Modern era and support every art style. The silo and screens are scenery.
+
+A factory has catwalks above its floor, in `map.deck`. See [Catwalks](#catwalks).
 
 For Main Street, pass the exterior's exact landmark name. For example, `indoors.interior({ era: 'mainstreet', name: 'Bijou Theater', seed: 1957, size: 'small' })` selects a shop with a lobby and auditorium. All 30 town sign names work. Most use an existing layout for their trade. The level keeps `era: 'mainstreet'` and defaults to `art: 'comic'`. Keep the town's `shopart.js` and the interior's `comic/` folder in offline builds.
 
@@ -90,18 +92,37 @@ For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index
 | `indoors.show(element, map, options)` | Builds the 3D view. Wait for it with `await`. `options.quality` is `high`, `medium` or `low`. `options.art` overrides the level's own. Set `map.surface` and `map.light` first to dress it differently |
 | `indoors.noir(style)` | Prints the 3D view in noir, or stops with `null`. Works before or after `show` and never rebuilds the level. See [Noir](#noir) |
 | `indoors.walk(map, on, element, from, { floor, leave })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The two callbacks are kept from the first call. The same place in a new look keeps the walker where they stand |
-| `indoors.where()` | Where the walker is: `{ x, z, yaw }` in squares |
+| `indoors.where()` | Where the walker is: `{ x, y, z, yaw }` in squares. `y` is the height of their feet: 0 on the floor |
+| `indoors.sees(map, a, b)` | Whether two people see each other. Each is `[x, y]`, or `[x, y, true]` on the catwalks |
 | `indoors.players(map, n)` | Shows the first `n` numbered starts in 3D; 0 hides them. Call it after `show` |
 | `indoors.COLOURS` | The 16 player colours |
 | `indoors.grid(map, shape)` | Shows a `'square'` or `'hex'` grid in 3D; `''` hides it. Call it after `show` |
 | `indoors.cells(map, shape)` | Every cell, as `{ col, row, x, y }` |
 | `indoors.cellAt(map, shape, x, y)` | The cell at a point |
 | `indoors.label(col, row)` | Its name, such as `12,07` |
-| `indoors.pointed(event, element)` | Where the mouse points on the floor of the 3D view, as `[x, y]` in squares |
+| `indoors.pointed(event, element, map)` | Where the mouse points on the floor of the 3D view, as `[x, y]` in squares. With `map`, a third value is `true` on a catwalk |
 
 The lists behind the menus: `indoors.KINDS`, `ERAS`, `SIZES`, `ARTS`, `NAMES` (types by place and era), `PIECES` (furniture, as `[width, depth, class]` in squares), `looks.SURFACES` and `looks.LAMPS`.
 
-In Node, `interior.js` gives you `interior` and the lists.
+In Node, `interior.js` gives you `interior`, `sees` and the lists.
+
+## Catwalks
+
+A factory is one level with a second layer. `map.tiles` is a complete ground floor on its own, so a game that ignores `map.deck` still works: the stairs are then low cover.
+
+```js
+const map = indoors.interior({ kind: 'factory', name: 'Foundry', era: 'victorian', size: 'medium', seed: 3 });
+const { deck } = map;                                         // only a factory has one
+WALKABLE.has(deck.tiles[y][x]);                               // can someone stand up there?
+deck.stairs[0].foot; deck.stairs[0].head;                     // the squares to step from and to, if your game moves by squares
+[...map.spots, ...deck.spots.map(s => ({ ...s, up: true }))]; // people and loot on both layers
+indoors.sees(map, [4, 9, true], [12, 15]);                    // from the catwalk down to the floor
+```
+
+- Put a figure on the catwalks at `y = deck.height` in the 3D scene.
+- `indoors.walk` climbs, stops at the rails and passes underneath by itself.
+- Between the layers, walls, doors, tall furniture and the deck's own floor block the view in `sees`. From the middle of a catwalk you do not see what is right below you.
+- All the fields are in [Level format](MAP-FORMAT.md#catwalks).
 
 ## Noir
 
@@ -213,6 +234,7 @@ Every choice uses seeded dice, so adding or reordering one changes what old seed
 ```sh
 node test.js                 # every place, era and size, 50 seeds each
 node test.js 100 military    # all four facilities at all three sizes
+node test.js 50 factory      # every type, with its stairs climbed and its rails tried
 node test.js 5 cave          # five seeds of one place
 python3 tools/playtest.py    # plays it in a real browser (about two minutes; needs the server, Playwright and a graphics card)
 ```
@@ -220,6 +242,7 @@ python3 tools/playtest.py    # plays it in a real browser (about two minutes; ne
 The play-test uses `http://localhost:8091/`; give another address as its argument. It:
 
 - walks to the far end of levels with real key presses, and takes the stairs both ways
+- climbs to the catwalks of four factories, runs into the rails, comes down and walks underneath
 - tries every quality level and art style, noir over each of them and in every palette, both grids, and the player starts for each size
 - walks on a phone-sized touch screen
 - times the largest places, and checks that nothing comes from the internet

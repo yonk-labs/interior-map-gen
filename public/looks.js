@@ -98,6 +98,15 @@ const LAMPS = {
   alarm:       { label: 'Red alert', light: '#ff3420', power: 1.4, fitting: 'cage', ambient: 0.16 },
 };
 
+// Factories: brick and iron, then concrete, then sheet steel. steel: frames and catwalks, rail: handrails and warnings, gear: paint on the machines.
+const WORKS = {
+  victorian: { wall: ['redbrick', '#94847c'], floor: ['setts', '#a8a29a'], ceil: ['planks', '#907860'], loft: ['planks', '#a08868'], steel: ['paint', '#34463e'], rail: ['paint', '#c09a48'], gear: ['#3c5a4c', '#6c3a2c', '#3a4450'], metal: ['paint', '#6c6a64'] },
+  fifties: { wall: ['redbrick', '#c4b8ac'], dado: ['paint', '#7c9c86'], floor: ['concrete', '#aca898'], ceil: ['corrugated', '#a8aca4'], steel: ['paint', '#667870'], rail: ['paint', '#e0b030'], gear: ['#5c8c78', '#7c9088', '#a8583c'] },
+  seventies: { wall: ['concrete', '#ccbc9c'], dado: ['paint', '#a8602c'], floor: ['concrete', '#a89c88'], ceil: ['corrugated', '#b0a48c'], steel: ['paint', '#6c6250'], rail: ['paint', '#e8a828'], gear: ['#c8842c', '#6c7c4c', '#8c8468'] },
+  nineties: { wall: ['corrugated', '#c4c8c0'], dado: ['concrete', '#a8a8a0'], floor: ['concrete', '#989c98'], ceil: ['corrugated', '#a0a4a4'], steel: ['paint', '#546474'], rail: ['paint', '#f0b820'], gear: ['#3c7c80', '#c8c4b4', '#7c5a8c'] },
+  modern: { wall: ['corrugated', '#ccd4d8'], dado: ['concrete', '#b4b8b8'], floor: ['concrete', '#a4a8a8'], ceil: ['corrugated', '#a8b0b4'], steel: ['paint', '#4c5c68'], rail: ['paint', '#f4b81c'], gear: ['#2f6c94', '#d4d8d8', '#d0682c'] },
+  future: { wall: ['composite', '#c0ccd8'], dado: ['hexplate', '#d0d8e0'], floor: ['metal', '#ccd4dc'], ceil: ['graphite', '#9ca8b4'], steel: ['metal', '#8c9cac'], rail: ['paint', '#ff8a3c'], gear: ['#e8ecf0', '#38586c', '#e07030'], strip: '#5ff0ff' },
+};
 // den: the rock of open caverns inside a dungeon. height: floor to ceiling. vault: how much lower the ceiling is at the walls. ambient: light with no lamp near. Eye height is 1.44.
 function own(kind, era) {
   const base = ERA[era], electric = ['modern', 'fifties', 'seventies', 'nineties'].includes(era);
@@ -105,6 +114,7 @@ function own(kind, era) {
   if (kind === 'sewer') return { ...base, ...UNDER, ...DRAIN[drain[era]], height: 3, vault: 0.8, ambient: 0.36, power: 1.8, water: era === 'future' ? '#2c9c84' : '#5c7048' };
   if (kind === 'dungeon') return { ...base, ...UNDER, ...DEN[era], den: { ...CAVE, ...CAVES[era] }, height: 2.9, vault: ['medieval', 'victorian', 'west'].includes(era) ? 0.6 : 0, ambient: 0.3, power: 1.8, water: '#3c5a60' };
   if (kind === 'prison') return { ...base, ...UNDER, ...JAIL[era], height: 2.7, ambient: 0.42, power: 1.2 };
+  if (kind === 'factory') return { ...base, ...UNDER, ...WORKS[era], height: 9, ambient: 0.4, power: 1.7, lineColour: '#e8b830' };
   return { ...base, height: 2.7, ambient: 0.5 };
 }
 // Enamel, walnut and brass above ground, brick and green water below Maple Falls.

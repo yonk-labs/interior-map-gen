@@ -28,6 +28,9 @@ function model(piece, era, name, kind) {
 
 const tone = (q, list) => list[Math.floor(q.r() * list.length)];
 const legs = (q, mat, w, d, h, t = 0.09) => { for (const x of [-1, 1]) for (const z of [-1, 1]) q.box(...mat, x * (w - t) / 2, 0, z * (d - t) / 2, t, h, t); };
+const works = q => ({ steel: q.L.steel || q.L.metal, rail: q.L.rail || ['paint', '#e0a020'], gear: ['paint', tone(q, q.L.gear || ['#3c6a5c', '#2f5c80'])] });
+const sideways = turns => [1, 2, 3, 0].map(n => turns[n]); // a disc whose axle lies along the front
+const warning = (q, x, y, z, w, h) => { for (let i = 0; i < 8; i++) q.box(...(i % 2 ? INK : works(q).rail), x - w / 2 + (i + 0.5) * w / 8, y, z, w / 8, h, 0.01); };
 const GOODS = ['#b84c3c', '#d8a848', '#5c8454', '#4c6c94', '#e0d8c4', '#8c5c84', '#c87840', '#3c3c44'];
 const INK = ['paint', '#26282c'];
 // What stands on shelves: [thing in models/goods.json, tints for its label or cloth].
@@ -1001,6 +1004,107 @@ const DRAW = {
     else if (L.fitting === 'gas') { q.shape(...L.metal, q.geo.barrel, 0, H - 0.3, 0, 0.04, 0.6, 0.04); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.78; q.tube(...L.metal, [0, H - 0.6, 0], [Math.cos(a) * 0.36, H - 0.52, Math.sin(a) * 0.36], 0.022, 0.022); q.shape('glow', '#ffe0a8', q.geo.ball, Math.cos(a) * 0.36, H - 0.42, Math.sin(a) * 0.36, 0.17, 0.19, 0.17); } }
     else if (L.fitting === 'lantern') { q.box('paint', '#3c3834', 0, H - 0.5, 0, 0.02, 0.5, 0.02); q.box('paint', '#3c3834', 0, H - 0.56, 0, 0.26, 0.06, 0.26); q.box('glow', '#ffd088', 0, H - 0.8, 0, 0.17, 0.24, 0.17); q.box('paint', '#3c3834', 0, H - 0.86, 0, 0.26, 0.06, 0.26); }
     else { q.box(...L.metal, 0, H - 0.6, 0, 0.03, 0.6, 0.03); q.shape(...L.dark, q.geo.hoop, 0, H - 0.66, 0, 0.9, 0.9, 0.9); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; q.shape('paint', '#f4ecd0', q.geo.barrel, Math.cos(a) * 0.42, H - 0.56, Math.sin(a) * 0.42, 0.06, 0.16, 0.06); q.shape('glow', L.flame || '#ffc868', q.geo.cone, Math.cos(a) * 0.42, H - 0.43, Math.sin(a) * 0.42, 0.05, 0.1, 0.05); } }
+  },
+
+  // Factory machines. Painted bodies take a colour from the look's `gear`; frames are its `steel`, warnings its `rail`.
+  press(q) {
+    const { steel, rail, gear } = works(q), m = q.L.metal;
+    q.box(...gear, 0, 0, 0, 1.8, 0.72, 1.6); warning(q, 0, 0.52, 0.81, 1.8, 0.14);
+    q.box(...m, 0, 0.72, 0, 1.24, 0.1, 1.1); q.box(...INK, 0, 0.82, 0, 0.6, 0.08, 0.6);
+    for (const x of [-0.74, 0.74]) { q.box(...gear, x, 0.72, -0.1, 0.28, 1.8, 1.1); q.shape(...m, q.geo.barrel, x * 0.72, 1.5, 0.3, 0.1, 1.7, 0.1); }
+    q.box(...gear, 0, 2.4, -0.05, 1.8, 0.8, 1.4); q.box(...steel, 0, 3.2, -0.05, 1.5, 0.1, 1.1);
+    q.shape(...m, q.geo.barrel, 0, 2.1, 0, 0.36, 0.7, 0.36); q.box(...steel, 0, 1.62, 0, 1.06, 0.18, 0.9);
+    q.shape(...steel, q.geo.disc, -0.42, 2.8, 0.7, 0.62, 0.62, 0.1); q.shape(...rail, q.geo.disc, -0.42, 2.8, 0.76, 0.16, 0.16, 0.06);
+    q.box(...INK, 0.76, 1.06, 0.5, 0.2, 0.42, 0.14); for (let i = 0; i < 3; i++) q.box('glow', ['#5cf08c', '#ffc83c', '#ff5a3c'][i], 0.76, 1.14 + i * 0.11, 0.575, 0.07, 0.06, 0.01);
+  },
+  vat(q) { // a ladle of molten metal in its cradle
+    const { steel, rail } = works(q), iron = ['paint', '#4c4844'];
+    q.box(...steel, 0, 0, 0, 1.84, 0.12, 1.5); for (const x of [-0.86, 0.86]) { q.box(...steel, x, 0.12, 0, 0.14, 2.1, 0.3); q.box(...rail, x, 0.12, 0, 0.16, 0.5, 0.32); }
+    q.shape(...iron, q.geo.barrel, 0, 0.62, 0, 1.24, 0.76, 1.24); q.shape(...iron, q.geo.barrel, 0, 1.24, 0, 1.42, 0.6, 1.42);
+    for (const y of [0.92, 1.56]) q.shape(...steel, q.geo.barrel, 0, y, 0, 1.52, 0.13, 1.52);
+    q.shape('fire', '#ffffff', q.geo.barrel, 0, 1.63, 0, 1.3, 0.03, 1.3); q.box(...iron, 0, 1.46, 0.76, 0.34, 0.14, 0.3); q.box('fire', '#ffffff', 0, 1.6, 0.76, 0.18, 0.02, 0.3);
+    for (const x of [-0.76, 0.76]) q.shape(...steel, sideways(q.geo.disc), x, 1.3, 0, 0.24, 0.3, 0.3);
+    q.box(...steel, 0, 2.22, 0, 1.86, 0.14, 0.3);
+  },
+  boiler(q) {
+    const { steel, rail, gear } = works(q), tank = sideways(q.geo.disc);
+    for (const x of [-0.8, 0.8]) q.box(...steel, x, 0, 0, 0.3, 0.6, 1.3);
+    q.shape(...gear, tank, 0, 1.16, 0, 2.3, 1.56, 1.56); for (const x of [-1.15, 1.15]) q.shape(...gear, q.geo.oval, x, 1.16, 0, 0.5, 1.54, 1.54);
+    for (const x of [-0.98, -0.3, 0.38, 1.04]) q.shape(...steel, tank, x, 1.16, 0, 0.07, 1.62, 1.62);
+    q.box(...INK, 0.72, 0.5, 0.72, 0.62, 0.56, 0.12); q.box('fire', '#ffffff', 0.72, 0.6, 0.785, 0.4, 0.26, 0.01); for (let i = 0; i < 4; i++) q.box(...INK, 0.57 + i * 0.1, 0.58, 0.79, 0.03, 0.3, 0.02);
+    q.shape(...steel, q.geo.barrel, -0.7, 2.4, -0.1, 0.4, 1.2, 0.4); q.shape(...INK, q.geo.barrel, -0.7, 3, -0.1, 0.5, 0.1, 0.5);
+    for (const [x, d] of [[-0.02, 0.24], [0.28, 0.16]]) { q.shape(...q.L.metal, q.geo.disc, x, 1.5, 0.74, d + 0.05, d + 0.05, 0.08); q.shape('paint', '#f4f0e4', q.geo.disc, x, 1.5, 0.785, d, d, 0.01); q.box(...INK, x + 0.02, 1.5, 0.792, 0.02, d * 0.4, 0.005); }
+    q.shape(...rail, q.geo.disc, -0.6, 1.02, 0.84, 0.36, 0.36, 0.05); q.shape(...q.L.metal, q.geo.barrel, 0.5, 2.1, 0, 0.12, 0.5, 0.12); q.shape(...rail, q.geo.barrel, 0.5, 2.36, 0, 0.28, 0.06, 0.28);
+  },
+  post(q) {
+    const { steel, rail } = works(q), top = (q.level.deck?.height || q.L.height) - 0.26;
+    q.box(...steel, 0, 0, 0, 0.56, 0.05, 0.56); q.box(...steel, 0, 0, 0, 0.1, top, 0.26); for (const z of [-0.15, 0.15]) q.box(...steel, 0, 0, z, 0.32, top, 0.05); q.box(...steel, 0, top - 0.08, 0, 0.6, 0.08, 0.6);
+    for (let i = 0; i < 4; i++) q.box(...(i % 2 ? INK : rail), 0, 0.2 + i * 0.24, 0, 0.36, 0.24, 0.38);
+  },
+  conveyor(q) {
+    const { steel, rail } = works(q), gear = ['paint', (q.L.gear || ['#2f5c80'])[0]]; // the sections of a belt match
+    for (const x of [-0.7, 0.7]) for (const z of [-0.36, 0.36]) q.box(...steel, x, 0, z, 0.08, 0.6, 0.08);
+    for (const z of [-0.42, 0.42]) q.box(...gear, 0, 0.58, z, 2, 0.16, 0.06); q.box(...INK, 0, 0.64, 0, 2, 0.06, 0.78); q.box(...rail, 0.86, 0.5, 0.46, 0.16, 0.18, 0.04);
+    for (let i = 0; i < 6; i++) q.box('paint', '#3c4046', -0.83 + i * 0.333, 0.7, 0, 0.03, 0.008, 0.76);
+    for (const x of [-0.5, 0.42]) {
+      const r = q.r(), a = x + (q.r() - 0.5) * 0.2; if (r < 0.2) continue;
+      if (r < 0.5) { q.box(...(q.era === 'future' ? ['composite', '#e0e6ec'] : q.era === 'victorian' ? ['planks', '#b08860'] : ['paint', '#b89468']), a, 0.7, 0, 0.5, 0.36, 0.44); q.box('paint', '#e4dcc4', a, 1.06, 0, 0.08, 0.005, 0.44); }
+      else if (r < 0.75) { q.box(...q.L.metal, a, 0.7, 0, 0.5, 0.16, 0.4); q.shape(...steel, q.geo.barrel, a, 0.94, 0, 0.26, 0.2, 0.26); }
+      else for (const z of [-0.2, 0.2]) q.shape(...q.L.metal, sideways(q.geo.disc), a, 0.84, z, 0.56, 0.26, 0.26);
+    }
+  },
+  lathe(q) {
+    const { steel, rail, gear } = works(q), m = q.L.metal, along = sideways(q.geo.disc);
+    for (const [x, w] of [[-0.62, 0.62], [0.68, 0.46]]) q.box(...gear, x, 0, -0.04, w, 0.68, 0.62); q.box(...steel, 0, 0.62, -0.04, 1.88, 0.18, 0.56); q.box(...gear, 0, 0.3, -0.28, 1.5, 0.34, 0.06);
+    q.box(...gear, -0.64, 0.8, -0.06, 0.52, 0.52, 0.52); q.shape(...m, along, -0.32, 1.08, -0.04, 0.14, 0.42, 0.42); q.shape(...m, along, 0.12, 1.08, -0.04, 0.8, 0.14, 0.14);
+    q.box(...gear, 0.68, 0.8, -0.04, 0.3, 0.38, 0.32); q.shape(...rail, along, 0.88, 1.06, -0.04, 0.05, 0.26, 0.26); q.box(...steel, 0.14, 0.8, 0.1, 0.32, 0.18, 0.5); q.shape(...m, q.geo.disc, 0.14, 0.72, 0.38, 0.24, 0.24, 0.05);
+    q.tube(...steel, [0.1, 0.6, -0.28], [0.1, 1.4, -0.22], 0.02, 0.02); q.box('glow', q.L.light, 0.1, 1.36, -0.16, 0.2, 0.05, 0.14);
+  },
+  pallet(q) {
+    const wood = q.era === 'future' ? ['composite', '#a4b0bc'] : ['planks', '#c09870'], r = q.r();
+    for (const z of [-0.38, 0, 0.38]) q.box(...wood, 0, 0, z, 0.92, 0.1, 0.09); for (let i = 0; i < 5; i++) q.box(...wood, -0.38 + i * 0.19, 0.1, 0, 0.14, 0.03, 0.9);
+    if (r < 0.3) for (let y = 0; y < 3; y++) for (const x of [-0.21, 0.21]) for (const z of [-0.2, 0.2]) q.shape('paint', tone(q, SACKS), q.geo.soft, x, 0.24 + y * 0.19, z, 0.44, 0.22, 0.42);
+    else if (r < 0.6) for (let y = 0; y < 2 + (q.r() * 2 | 0); y++) for (const x of [-0.21, 0.21]) for (const z of [-0.21, 0.21]) q.box('paint', tone(q, ['#b89468', '#ac8858', '#c4a078']), x, 0.13 + y * 0.35, z, 0.4, 0.34, 0.4);
+    else if (r < 0.8) for (let y = 0; y < 4; y++) for (let i = 0; i < 4; i++) q.box('metal', y % 2 ? '#a8b0b4' : '#c0c4c4', y % 2 ? 0 : -0.3 + i * 0.2, 0.13 + y * 0.12, y % 2 ? -0.3 + i * 0.2 : 0, y % 2 ? 0.8 : 0.16, 0.11, y % 2 ? 0.16 : 0.8);
+    else { const c = tone(q, ['#38648c', '#a8442c', '#4c7450']); for (const x of [-0.21, 0.21]) for (const z of [-0.21, 0.21]) { q.shape('paint', c, q.geo.barrel, x, 0.5, z, 0.4, 0.74, 0.4); q.shape(...INK, q.geo.barrel, x, 0.5, z, 0.415, 0.04, 0.415); } }
+  },
+  forklift(q) {
+    const { steel, rail } = works(q), wheel = sideways(q.geo.disc);
+    q.box(...rail, 0, 0.2, -0.34, 0.76, 0.42, 1.06); q.box(...rail, 0, 0.62, -0.72, 0.74, 0.3, 0.34); q.box(...INK, 0, 0.62, -0.34, 0.42, 0.12, 0.4); q.box(...INK, 0, 0.74, -0.5, 0.42, 0.34, 0.08);
+    for (const x of [-0.33, 0.33]) { for (const [z, d] of [[-0.62, 0.36], [0.06, 0.44]]) q.shape(...INK, wheel, x * 1.12, d / 2, z, 0.14, d, d); for (const z of [-0.6, 0.14]) q.box(...INK, x, 0.6, z, 0.05, 1.16, 0.05); q.box(...steel, x * 0.7, 0.1, 0.3, 0.08, 1.8, 0.1); q.box(...steel, x * 0.6, 0.08, 0.64, 0.12, 0.04, 0.66); }
+    q.box(...INK, 0, 1.74, -0.23, 0.72, 0.05, 0.84); q.box(...steel, 0, 0.3, 0.37, 0.62, 0.3, 0.05); q.shape(...INK, q.geo.hoop, 0, 0.98, -0.02, 0.26, 0.26, 0.26); q.box('glow', '#ff9a2c', 0, 1.79, -0.4, 0.1, 0.08, 0.1);
+  },
+  highbay(q) {
+    const { L } = q, H = L.height, c = q.glow, { steel } = works(q);
+    if (L.fitting === 'sky') { q.box('glow', L.sky, 0, H - 0.03, 0, 2.6, 0.01, 1.5); for (let i = 0; i < 4; i++) q.box(...steel, -1.3 + i * 0.866, H - 0.08, 0, 0.06, 0.08, 1.56); return; } // glass in the roof
+    q.box(...steel, 0, H - 1.2, 0, 0.03, 1.2, 0.03);
+    if (L.fitting === 'strip') { q.box(...L.dark, 0, H - 1.3, 0, 0.36, 0.12, 2.4); q.box('glow', mix(c), 0, H - 1.32, 0, 0.24, 0.02, 2.3); return; }
+    q.shape(...L.dark, q.geo.barrel, 0, H - 1.24, 0, 0.26, 0.24, 0.26); q.shape(...steel, q.geo.dome, 0, H - 1.66, 0, 0.92, 0.7, 0.92); q.shape('glow', mix(c), q.geo.barrel, 0, H - 1.66, 0, 0.8, 0.03, 0.8);
+  },
+  crane(q) { // spans the hall and runs on rails along its walls
+    const { steel, rail } = works(q), y = 6.9, x = (q.r() - 0.5) * q.w * 0.5, hook = q.level.deck ? q.level.deck.height + 1.9 : y - 1;
+    for (const z of [-0.5, 0.5]) q.box(...rail, 0, y, z, q.w - 0.1, 0.44, 0.16); for (const s of [-1, 1]) q.box(...INK, s * (q.w / 2 - 0.2), y - 0.02, 0, 0.34, 0.36, 1.6);
+    q.box(...steel, x, y + 0.44, 0, 1.1, 0.3, 1.24); q.shape(...INK, sideways(q.geo.disc), x, y + 0.36, 0, 0.7, 0.42, 0.42);
+    for (const s of [-0.09, 0.09]) q.box(...INK, x + s, hook + 0.4, 0, 0.025, y - hook, 0.025); q.box(...rail, x, hook + 0.14, 0, 0.32, 0.3, 0.2); q.tube(...steel, [x, hook + 0.14, 0], [x, hook - 0.06, 0], 0.04, 0.04); q.tube(...steel, [x, hook - 0.06, 0], [x + 0.13, hook - 0.14, 0], 0.04, 0.04); q.tube(...steel, [x + 0.13, hook - 0.14, 0], [x + 0.18, hook, 0], 0.04, 0.02);
+  },
+  highwindow(q) {
+    const { steel } = works(q); q.box('glow', q.L.sky || (q.L.strip ? '#5878a0' : '#c8dcea'), 0, 4.95, -0.485, 1.9, 1.56, 0.01);
+    for (let i = 0; i < 5; i++) q.box(...steel, -0.95 + i * 0.475, 4.95, -0.47, i % 4 ? 0.04 : 0.09, 1.56, 0.05); for (let i = 0; i < 4; i++) q.box(...steel, 0, 4.92 + i * 0.52, -0.47, 1.99, i % 3 ? 0.04 : 0.09, 0.05);
+  },
+  rollerdoor(q) {
+    const { steel, rail } = works(q); q.box('corrugated', (q.L.gear || ['#7c8478'])[0], 0, 0, -0.45, 2.8, 3.1, 0.05); q.box(...steel, 0, 3.05, -0.34, 3.1, 0.4, 0.3);
+    for (const x of [-1.47, 1.47]) for (let i = 0; i < 8; i++) q.box(...(i % 2 ? INK : rail), x, i * 0.39, -0.42, 0.14, 0.39, 0.14); q.box(...INK, 0, 0, -0.42, 2.8, 0.1, 0.06); q.box('glow', '#ff9a2c', 1.7, 3.1, -0.4, 0.16, 0.18, 0.14);
+  },
+  catstairs(q) { // you step on at the front, and come out on the deck at the back
+    const { steel, rail } = works(q), H = q.level.deck?.height || 4, long = 5, n = 15, y = z => H * (0.5 - z / long);
+    for (let i = 1; i < n; i++) { const z = long * (0.5 - i / n); q.box('steel', '#c0c4c4', 0, y(z) - 0.05, z, 1.84, 0.05, 0.34); q.box(...rail, 0, y(z) - 0.05, z + 0.17, 1.84, 0.055, 0.03); }
+    for (const x of [-0.95, 0.95]) {
+      for (const [m, up, r] of [[steel, -0.06, 0.1], [rail, 1, 0.035], [rail, 0.54, 0.025]]) q.tube(...m, [x, Math.max(0.04, y(2.46) + up), 2.46], [x, y(-2.5) + up, -2.5], r, r);
+      for (const z of [2.44, 1.2, 0, -1.2, -2.44]) q.box(...rail, x, y(z), z, 0.05, 1.02, 0.05);
+      for (let z = 1; z > -2.5; z -= 0.35) q.box(...steel, x, 0, z, 0.03, y(z), 0.03); q.box(...steel, x, 0.9, -1.1, 0.04, 0.05, 2.7); // the space underneath is caged off
+    }
+    for (let i = 0; i < 6; i++) q.box(...steel, -0.8 + i * 0.32, 0, -2.44, 0.03, H - 0.2, 0.03);
+    for (const [x, z, s] of [[-0.4, -1.7, 0.8], [0.42, -1.8, 0.66], [-0.3, -0.7, 0.6], [0.45, -0.8, 0.5]]) q.box('planks', '#b48c60', x, 0, z, s, s, s);
   },
 
   // Stairs: you step on at the front (z = +1); the flight fills the back.

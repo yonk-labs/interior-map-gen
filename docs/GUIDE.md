@@ -18,7 +18,7 @@ To reach your own copy from a phone on the same network, use the computer's addr
 
 | Control | Choices | What it changes |
 |---|---|---|
-| Place | 12 places | The layout rules |
+| Place | 13 places | The layout rules |
 | Type | Depends on place and era, such as Blacksmith or Bank | Name, stock and furniture |
 | Size | Small, Medium, Large | Floor area, number of floors, and how many players fit |
 | Era | 11 eras | Building style, furniture, goods, lamps |
@@ -52,6 +52,7 @@ To reach your own copy from a phone on the same network, use the computer's addr
 | Sewer | Channels with walkways and bridges, pump rooms, a hideout |
 | Cave | Open caverns with pools |
 | [Military](#military) | Modern supply, command, launch and hospital facilities |
+| [Factory](#factory) | A tall hall of machines with catwalks you can climb to, and offices along one side |
 
 ## Eras and types
 
@@ -103,6 +104,27 @@ The following links open Walk mode on the [local server](../README.md#run-your-o
 | ![Silo bay with a gantry and safety rails](images/military-silo.jpg) | ![Hospital ward with monitors and nurses' desks](images/military-hospital.jpg) |
 | Walk around one, two or three silos depending on size. Launch control and the power plant flank the bay. | Follow the stretcher aisle past beds and monitors to surgery, triage and the pharmacy. |
 
+## Factory
+
+![A foundry, an assembly hall, a comic one and a noir one](images/factory.jpg)
+
+Choose **Factory** under **Place**, from Victorian to future. The hall is three times as tall as an ordinary room.
+
+| Type | Eras | What stands in it |
+|---|---|---|
+| Foundry | Victorian to future | Vats of molten metal, boilers, lathes |
+| Ironworks | Victorian, 1950s | Much like the foundry |
+| Assembly | 1950s to future | Presses and machines along conveyor belts |
+| Workshop | Victorian to future | Mostly lathes and workbenches, with a belt or two |
+
+- **Climb:** walk up the steel stairs. There are two flights, or three in a large factory, and you never leave the level.
+- **Look down:** the catwalks are four squares up, with a mezzanine over the offices. Rails stop you falling.
+- **Walk underneath:** the floor below stays open, apart from the posts.
+- **Tactical view:** set **Look from** to **Floor** or **Catwalk**. The small square in the middle of a catwalk square shows whether you see someone up there; the edge shows the floor below.
+- **Grid:** the catwalks have cells of their own, named like `26,06, catwalk`.
+
+Try a [Victorian foundry](http://localhost:8091/?kind=factory&name=Foundry&era=victorian&size=medium&seed=3&walk=1), a [modern assembly hall](http://localhost:8091/?kind=factory&name=Assembly&era=modern&size=medium&seed=5&walk=1) or a [noir ironworks](http://localhost:8091/?kind=factory&name=Ironworks&era=victorian&size=small&seed=3&walk=1&overlay=noir) on the [local server](../README.md#run-your-own-copy).
+
 ## Main Street
 
 Pick **Main Street (1950s)** under **Era**. Leave **Art** on **Era's own** for the town's warm paper colours, dark outlines and film grain. Like other eras, Main Street leaves the counter free for your game's characters. The exported map marks where the clerk can stand.
@@ -133,6 +155,7 @@ In squares, across and down. One square is about 1.2 m, half a town square. A st
 | Library | 15–19 x 13–16 | 28–34 x 22–27, 1–2 floors | 46–56 x 32–40, 2–3 floors |
 | Science lab | 17–21 x 15–17 | 36–42 x 26–30, 1–2 floors | 56–68 x 40–46, 2–3 floors |
 | Military | 21–23 x 17–19 | 29–31 x 23–25 | 39–43 x 29–33 |
+| Factory | 23–27 x 19–22 | 35–42 x 26–31 | 52–62 x 38–45 |
 | Prison | 14–20 x 16–17 | 28–38 x 20–21 | 58–74 x 20–21 |
 | Dungeon | 70–74 x 50–54, 2 floors | 100–108 x 72–80, 3 floors | 140–148 x 100–108, 3 floors |
 | Sewer | 46–60 x 34–44 | 70–84 x 50–60 | 104–120 x 74–86 |
@@ -152,6 +175,7 @@ Rooms are furnished for what they are and when they are. These are some of the p
 | Offices | Desks, cubicles, standing and executive desks, meeting tables, filing cabinets, server racks |
 | Clothing stores | Clothing racks, round racks, folded clothes, clothing walls, mannequins, fitting rooms |
 | Other shops | Stocked shelves, displays, forges and anvils, arcade machines, record bins |
+| Factories | Presses, conveyors, lathes, vats, boilers, pallets, forklifts, an overhead crane |
 | Libraries | Bookcases, reading tables, card catalogues, book carts, globes |
 | Science labs | Lab benches, fume cupboards, specimen tanks, hazard drums, Tesla coils, robot arms, cryopods, generators |
 
@@ -221,7 +245,7 @@ Any surface goes with any light, place, era and art style. The **Surface library
 
 - **3D:** drag to orbit, right-drag to pan, scroll to zoom. Roofs are left off so you can see in.
 - **Map:** the level from above, with room names, stairs and the way out.
-- **Tactical:** starting squares for teams A and B. Hover over a square to darken everything it cannot see.
+- **Tactical:** starting squares for teams A and B. Hover over a square to darken everything it cannot see. In a [factory](#factory) you can also look from the catwalks.
 
 ## Walking
 
@@ -239,6 +263,7 @@ Any surface goes with any light, place, era and art style. The **Surface library
 ## Stairs and exits
 
 - Walk onto stairs to change floor. You arrive beside the matching stairs.
+- A factory's steel stairs are different: you climb them, and the catwalks are part of the same floor.
 - Both flat views label them **Up**, **Down** and **Way out**.
 - The way out stays shut for now: going back to the town is not connected yet.
 
@@ -289,7 +314,7 @@ Every control works in the address, so a link opens an exact interior:
 
 | Parameter | Values |
 |---|---|
-| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave military` |
+| `kind` | `shop restaurant home hotel office library lab prison dungeon sewer cave military factory` |
 | `name` | A type from [the tables above](#eras-and-types) |
 | `era` | `medieval castle japan west victorian fifties mainstreet seventies nineties modern future`, or a [town era](#art-styles) |
 | `size` | `small medium large` |
@@ -303,6 +328,7 @@ Every control works in the address, so a link opens an exact interior:
 | `surface` | `lava stone sandstone canyon marble obsidian jade ice overgrown rusted derelict` |
 | `light` | `torch candle lantern paper gas bulb fluorescent worklight daylight moonlight neon lava crystal toxic arcane alarm` |
 | `view` | `3d map tactical` |
+| `stand` | `floor deck`: where the tactical view of a factory looks from |
 | `quality` | `auto high medium low` |
 | `grid` | `square hex` |
 | `players` | `1` to `16`: how many starts to show, up to what the size supports |

@@ -47,6 +47,7 @@
   <button id="next">New interior</button>
   <label id="floorBox">Floor <select id="floor"></select></label>
   <label>View <select id="view"><option value="3d">3D</option><option value="map">Map</option><option value="tactical">Tactical</option></select></label>
+  <label id="standBox">Look from <select id="stand"><option value="floor">Floor</option><option value="deck">Catwalk</option></select></label>
   <label>Quality <select id="quality"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
   <label>Grid <select id="grid"><option value="">Off</option><option value="square">Squares</option><option value="hex">Hexes</option></select></label>
   <label>Players <select id="players"><option value="0">Off</option></select></label>
@@ -103,6 +104,8 @@ function types() {
   if (military && !$('era').disabled) { priorEra = $('era').value; $('era').value = 'modern'; }
   if (!military && $('era').disabled) $('era').value = priorEra;
   $('era').disabled = military;
+  for (const o of $('era').options) o.disabled = $('kind').value === 'factory' && !!o.value && !indoors.NAMES.factory[o.value]; // no factories before steam
+  if ($('era').selectedOptions[0]?.disabled) $('era').value = '';
   const names = indoors.NAMES[$('kind').value] || {}, was = $('name').value;
   const list = [...new Set($('era').value ? names[$('era').value] || [] : Object.values(names).flat())].sort();
   $('name').replaceChildren(new Option('Any', ''), ...list.map(v => new Option(v, v)));
@@ -142,6 +145,15 @@ function plan(map) {
     if (type !== 'stairs') ctx.fillRect(...[[x, y, w, 3], [x, y, 3, h], [x, y + h - 3, w, 3], [x + w - 3, y, 3, h]][p.turn]);
     else for (let n = 1; n < 5; n++) p.h > p.w ? ctx.fillRect(x, y + n * h / 5, w, 1) : ctx.fillRect(x + n * w / 5, y, 1, h);
   }
+  if (level.deck) { // the catwalks, see-through, with their rails; the mezzanine only by its rail, as the rooms are under it
+    const rail = (x, y, i, j) => { ctx.fillStyle = ink ? '#000' : L.rail[1]; ctx.fillRect(...(i ? [(x + (i > 0)) * S - (i > 0 ? 3 : 0), y * S, 3, S] : [x * S, (y + (j > 0)) * S - (j > 0 ? 3 : 0), S, 3])); };
+    const stairs = (x, y) => level.deck.stairs.some(s => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h);
+    level.deck.tiles.forEach((row, y) => row.forEach((v, x) => {
+      if (v === T.WALL || v === T.FENCE) return;
+      if (v === T.BRIDGE) { ctx.globalAlpha = .7; tile(x, y, ink ? '#8c8c8c' : L.steel[1]); ctx.globalAlpha = 1; }
+      for (const [i, j] of indoors.DIRS) if (level.deck.tiles[y + j]?.[x + i] === T.FENCE && !stairs(x + i, y + j)) rail(x, y, i, j);
+    }));
+  }
   if (ink) ctx.putImageData(printed = noir.print(ctx.getImageData(0, 0, map.width, map.height), ink), 0, 0);
 }
 // The map, then what has to stay readable over it: the grid, labels, starts and what can be seen.
@@ -154,6 +166,7 @@ function draw2d() {
   const label = (text, x, y, back = ink ? '#fff' : '#f4ead2', front = '#111') => { ctx.font = 'bold 11px system-ui'; const w = ctx.measureText(text).width + 8; x = Math.max(w / 2, Math.min(map.width - w / 2, x)); ctx.fillStyle = back; ctx.fillRect(x - w / 2, y - 8, w, 15); ctx.fillStyle = front; ctx.fillText(text, x, y); };
   if ($('view').value === 'map') for (const r of level.rooms) if (r.type !== 'corridor') label(title(r.type), (r.x + r.w / 2) * S, (r.y + r.h / 2) * S);
   for (const e of level.exits) label(e.to === 'out' ? 'Way out' : e.up ? 'Up' : 'Down', (e.x + .5) * S, (e.y + .5) * S, ...ink ? ['#000', '#fff'] : ['#9fe0a0']);
+  for (const s of level.deck?.stairs || []) label('Up', (s.x + s.w / 2) * S, (s.y + s.h / 2) * S, ...ink ? ['#000', '#fff'] : ['#9fe0a0']);
   const players2d = () => {
     ctx.font = `bold ${S * .6}px system-ui`; ctx.lineWidth = 3; ctx.strokeStyle = '#000';
     level.players.slice(0, +$('players').value).forEach(([x, y], i) => { dot(x, y, .5, indoors.COLOURS[i]); ctx.strokeText(i + 1, (x + .5) * S, (y + .5) * S); ctx.fillStyle = '#fff'; ctx.fillText(i + 1, (x + .5) * S, (y + .5) * S); });
@@ -162,9 +175,11 @@ function draw2d() {
   if ($('view').value !== 'tactical') return players2d();
 
   if (hover) {
-    const [hx, hy] = hover;
-    for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++)
-      if (Math.hypot(x - hx, y - hy) > 14 || !lineOfSight(level, hx, hy, x, y)) tile(x, y, 'rgba(0,0,0,.6)');
+    const [hx, hy] = hover, me = [hx, hy, !!level.deck && $('stand').value === 'deck'], hidden = (x, y, up) => Math.hypot(x - hx, y - hy) > 14 || !indoors.sees(level, me, [x, y, up]);
+    for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) {
+      if (hidden(x, y)) tile(x, y, 'rgba(0,0,0,.6)');
+      if (WALKABLE.has(level.deck?.tiles[y][x])) { ctx.fillStyle = hidden(x, y, true) ? '#1c2226' : '#e4f0f4'; ctx.fillRect(x * S + 5, y * S + 5, S - 10, S - 10); } // who can be seen up there
+    }
     dot(hx, hy, .5, '#fff');
   }
   if (+$('players').value) return players2d(); // numbered starts stand in for the two teams
@@ -194,16 +209,16 @@ function grid2d(map) {
 // Names the cell under the mouse while the grid is on.
 function point(at) {
   const shape = $('grid').value, c = shape && at && indoors.cellAt(level, shape, ...at);
-  $('cell').textContent = c ? `${title(shape)} ${indoors.label(c.col, c.row)}` : '';
+  $('cell').textContent = c ? `${title(shape)} ${indoors.label(c.col, c.row)}${at[2] ? ', catwalk' : ''}` : '';
 }
 
-const hint = 'WASD or arrows to move · drag to look · Shift to run · stairs change floor · Esc to leave';
+const hint = () => `WASD or arrows to move · drag to look · Shift to run · ${level.deck ? 'steel stairs lead to the catwalks' : 'stairs change floor'} · Esc to leave`;
 async function render() {
   const is3d = $('view').value === '3d', what = document.createElement('b');
-  $('map').hidden = is3d; $('view3d').hidden = !is3d; $('walkBox').hidden = !is3d;
+  $('map').hidden = is3d; $('view3d').hidden = !is3d; $('walkBox').hidden = !is3d; $('standBox').hidden = $('view').value !== 'tactical' || !level.deck;
   what.textContent = level.name;
   const say = text => $('info').replaceChildren(what, ` · ${title(level.kind)}, ${level.size}, ${title(level.era)} · ${text}`);
-  say($('view').value === 'tactical' ? 'hover to see line of sight' : `${level.width}×${level.height}`);
+  say($('view').value === 'tactical' ? `hover to see line of sight${level.deck ? ' · small squares are the catwalks and mezzanine' : ''}` : `${level.width}×${level.height}`);
   if (!is3d) return draw2d();
   try {
     const wanted = level;
@@ -211,7 +226,7 @@ async function render() {
     if (built !== wanted) { await indoors.show($('view3d'), wanted, { quality: $('quality').value !== 'auto' ? $('quality').value : matchMedia('(pointer: coarse)').matches ? 'low' : 'high' }); if (level !== wanted) return; built = wanted; }
     indoors.walk(level, $('walk').checked, $('view3d'), cameFrom, { leave() { $('walk').checked = false; render(); }, floor(to) { cameFrom = level.level; $('floor').value = to; build(); } });
     indoors.grid(level, $('grid').value); indoors.players(level, +$('players').value);
-    if ($('walk').checked) say(hint);
+    if ($('walk').checked) say(hint());
   } catch (e) {
     console.error(e);
     $('info').textContent = '3D failed to load (open it through a web server, not as a file): ' + (e.message || e.type);
@@ -234,10 +249,11 @@ $('name').onchange = $('size').onchange = $('seed').onchange = fresh;
 $('surface').onchange = $('light').onchange = $('art').onchange = $('quality').onchange = () => { cameFrom = undefined; build(); };
 $('floor').onchange = () => { cameFrom = undefined; build(); };
 $('view').onchange = render;
+$('stand').onchange = () => { hover = null; draw2d(); };
 $('overlay').onchange = $('palette').onchange = $('halftone').onchange = $('grain').onchange = $('accent').oninput = () => { inks(); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.noir(ink).catch(e => { $('info').textContent = 'Noir failed to load: ' + e.message; }); };
 $('grid').onchange = () => { $('grid').blur(); point(null); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.grid(level, $('grid').value); };
 $('players').onchange = () => { crowd = +$('players').value; $('players').blur(); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.players(level, +$('players').value); };
-$('view3d').onpointermove = e => { if ($('grid').value && built === level) point($('walk').checked ? null : indoors.pointed(e, $('view3d'))); };
+$('view3d').onpointermove = e => { if ($('grid').value && built === level) point($('walk').checked ? null : indoors.pointed(e, $('view3d'), level)); };
 $('map').onmouseleave = $('view3d').onpointerleave = () => point(null);
 $('walk').onchange = () => { $('walk').blur(); render(); };
 $('next').onclick = () => { $('seed').value = Math.floor(Math.random() * 1e6); $('next').blur(); fresh(); };
@@ -245,7 +261,7 @@ $('map').onmousemove = e => {
   const r = $('map').getBoundingClientRect(), px = (e.clientX - r.left) / r.width * level.width, py = (e.clientY - r.top) / r.height * level.height, x = Math.floor(px), y = Math.floor(py);
   point([px, py]);
   if ($('view').value !== 'tactical') return;
-  const at = WALKABLE.has(level.tiles[y]?.[x]) ? [x, y] : null;
+  const at = WALKABLE.has((level.deck && $('stand').value === 'deck' ? level.deck : level).tiles[y]?.[x]) ? [x, y] : null;
   if (String(at) === String(hover)) return; // same square: nothing to redraw
   hover = at;
   draw2d();
@@ -260,7 +276,7 @@ $('save').onclick = () => {
 // ?kind=shop&name=Blacksmith&size=small or ?kind=cave&era=west&seed=3&level=1&surface=lava&light=torch&view=3d&walk=1&grid=hex opens a specific interior.
 const asked = new URLSearchParams(location.search);
 const town = indoors.drawnEra(asked.get('era')); if (town) { asked.set('era', town[0]); asked.set('art', town[1]); } // the town's drawn eras
-for (const k of ['kind', 'era', 'size', 'seed', 'surface', 'light', 'art', 'view', 'grid', 'quality']) if (asked.has(k)) $(k).value = asked.get(k);
+for (const k of ['kind', 'era', 'size', 'seed', 'surface', 'light', 'art', 'view', 'stand', 'grid', 'quality']) if (asked.has(k)) $(k).value = asked.get(k);
 if (asked.get('overlay') === 'noir' && typeof noir !== 'undefined') $('overlay').value = 'noir'; // a town copy from before noir still opens the place
 if ([...$('palette').options].some(o => o.value === asked.get('palette'))) $('palette').value = asked.get('palette');
 if (/^[0-9a-f]{6}$/i.test(asked.get('accent'))) $('accent').value = '#' + asked.get('accent');
@@ -269,7 +285,8 @@ inks();
 crowd = Math.max(0, Math.trunc(+asked.get('players')) || 0);
 if (asked.has('name') && !$('kind').value) {
   const name = asked.get('name');
-  $('kind').value = indoors.KINDS.find(k => Object.values(indoors.NAMES[k] || {}).flat().includes(name)) || '';
+  const holds = k => Object.values(indoors.NAMES[k] || {}).flat().includes(name), works = indoors.NAMES.factory;
+  $('kind').value = holds('factory') && (!$('era').value || works[$('era').value]) ? 'factory' : indoors.KINDS.filter(k => k !== 'factory').find(holds) || '';
 }
 types();
 if (asked.has('name')) $('name').value = asked.get('name');

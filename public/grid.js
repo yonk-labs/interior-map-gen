@@ -41,6 +41,9 @@ function picture(THREE, renderer) {
   return Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, anisotropy: renderer.capabilities.getMaxAnisotropy() });
 }
 
+// The catwalks as a map of their own; with `all`, the mezzanine too.
+const upstairs = (map, all) => ({ ...map, tiles: map.deck.tiles.map(row => row.map(v => v === t.BRIDGE || (all && v !== t.FENCE) ? v : t.WALL)) });
+
 let material, mesh;
 // Shows the grid for the level on screen: 'square', 'hex', or nothing. Leaves the camera and the level alone.
 function grid(map, shape) {
@@ -48,13 +51,16 @@ function grid(map, shape) {
   if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh = null; }
   if (shape) {
     const place = [], uv = [], index = [];
+    let high = 0.045;
     const quad = (x, z, w, d, u, v, uw, vh) => { // x, z: its middle. u, v: its corner in the picture, in pixels
       const n = place.length / 3;
-      for (const [i, j] of [[0, 0], [0, 1], [1, 1], [1, 0]]) { place.push(x + (i - 0.5) * w, 0.045, z + (j - 0.5) * d); uv.push((u + i * uw) / SIZE, 1 - (v + j * vh) / SIZE); }
+      for (const [i, j] of [[0, 0], [0, 1], [1, 1], [1, 0]]) { place.push(x + (i - 0.5) * w, high, z + (j - 0.5) * d); uv.push((u + i * uw) / SIZE, 1 - (v + j * vh) / SIZE); }
       index.push(n, n + 1, n + 2, n, n + 2, n + 3);
     };
     const tall = 0.25, wide = tall * GLYPH[0] / GLYPH[1];
-    for (const { col, row, x, y } of cells(map, shape)) {
+    const levels = [[map, high], ...(map.deck ? [[upstairs(map, !world.controls.enabled), map.deck.height + high]] : [])]; // from above, the mezzanine is cut away
+    for (const [on, y0] of levels) for (const { col, row, x, y } of cells(on, shape)) {
+      high = y0;
       quad(x, y, 1, shape === 'hex' ? 1 / ROW : 1, shape === 'hex' ? HALF : 0, 0, HALF, HALF);
       const text = label(col, row);
       [...text].forEach((ch, i) => quad(x + (i - (text.length - 1) / 2) * wide, y, wide, tall, INK.indexOf(ch) * GLYPH[0], HALF, ...GLYPH));
@@ -95,11 +101,12 @@ function players(map, n) {
   draw();
 }
 
-// Where a mouse event points on the floor of the 3D view, in squares.
-function pointed(e, el) {
+// Where a mouse event points on the floor of the 3D view, in squares. Given the map, a third value says it is on a catwalk.
+function pointed(e, el, map) {
   const { THREE, camera } = world, r = el.getBoundingClientRect(), from = camera.position;
   const ray = new THREE.Vector3((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2, 0.5).unproject(camera).sub(from);
-  return ray.y < 0 ? [from.x - ray.x * from.y / ray.y, from.z - ray.z * from.y / ray.y] : null;
+  const hit = h => ray.y < 0 && from.y > h ? [from.x - ray.x * (from.y - h) / ray.y, from.z - ray.z * (from.y - h) / ray.y] : null, up = map?.deck && hit(map.deck.height);
+  return up && map.deck.tiles[Math.floor(up[1])]?.[Math.floor(up[0])] === t.BRIDGE ? [...up, true] : hit(0);
 }
 
 const api = { cells, cellAt, label, grid, pointed, players, COLOURS };
