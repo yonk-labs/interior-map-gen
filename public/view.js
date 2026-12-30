@@ -211,7 +211,9 @@ function bake(THREE, group, light) {
 // Source: https://github.com/mrdoob/three.js/blob/r188/src/renderers/shaders/ShaderChunk/lights_fragment_begin.glsl.js
 const surfaces = new Map(), pending = [];
 let plain = false; // medium and low quality: colour textures only
-let comic, inked = false; // comic.js, loaded when first asked for, and whether this level is drawn: comic, cel or toon
+let comic, coming, inked = false; // comic.js, loaded when first asked for, and whether this level is drawn: comic, cel or toon
+let print = null; // the noir style, over any art
+const drawing = () => coming ||= import('./comic.js').then(m => comic = m.default(world), e => { coming = null; throw e; });
 function lampLit(material) {
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'attribute vec3 litSoft, litLamp, litFrom; varying vec3 vSoft, vLamp, vFrom;\n' + shader.vertexShader
@@ -505,7 +507,8 @@ async function show(el, map, own) {
   const turn = ++latest;
   await prepare(el);
   const art = own?.art || map.art, drawn = indoors.ARTS.indexOf(art) > 0; // anything but realistic
-  if (drawn) { comic ||= (await import('./comic.js')).default(world); await comic.load(art); }
+  if (drawn || print) await drawing();
+  if (drawn) await comic.load(art);
   const { THREE, scene } = world, L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), quality = ['low', 'medium'].includes(L.quality) ? L.quality : 'high', wanted = new Map(), modelled = new Map();
   const against = p => { const a = p.turn * Math.PI / 2; return map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL; }; // its back to a wall
   if (!drawn && map.era !== 'mainstreet') for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, map.kind); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
@@ -632,8 +635,40 @@ async function show(el, map, own) {
     controls.maxDistance = 200;
     controls.update();
   }
-  shown = { map, L };
+  shown = { map, L, print: exposure(light, map, L) };
+  comic?.print(print, shown.print);
   stage(null);
+  if (print && !comic) await noir(print); // asked for while this was being built
+}
+
+// The light at chest height over every open square. A geometric mean, so a few bright lamps do not speak for a dark dungeon.
+function average(light, map) {
+  const sum = [0, 0, 0], one = []; let n = 0;
+  map.tiles.forEach((row, y) => row.forEach((v, x) => { if (v === T.WALL) return; light(x + 0.5, 0.9, y + 0.5, 0, 1, 0, one, 0); n++; for (let k = 0; k < 3; k++) sum[k] += Math.log(one[k] + one[k + 3] * 0.6 + 0.001); }));
+  return sum.map(v => Math.exp(v / n));
+}
+// The average colour of a surface, from its picture and tint, in linear light.
+function colourOf([name, tint, other]) {
+  const { THREE } = world, c = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d', { willReadFrequently: true }), one = new THREE.Color(), sum = new THREE.Color(0, 0, 0);
+  const check = name === 'checker', picture = getSurface(check ? 'marble' : name).map?.image, tints = new THREE.Color(tint); // a checker is marble in two colours
+  if (check) tints.lerp(new THREE.Color(other), 0.5);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, 8, 8); c.imageSmoothingQuality = 'high'; if (picture) c.drawImage(picture, 0, 0, 8, 8);
+  const px = c.getImageData(0, 0, 8, 8).data;
+  for (let i = 0; i < px.length; i += 4) sum.add(one.setRGB(px[i] / 255, px[i + 1] / 255, px[i + 2] / 255, THREE.SRGBColorSpace));
+  return sum.multiplyScalar(1 / 64).multiply(tints).toArray();
+}
+// What noir needs to know to print this level: its light, times how pale it is. Dark stone needs more of it than white plaster, but underground stays in the dark.
+function exposure(light, map, L) {
+  const lamps = average(light, map); if (inked) return { lamps, wall: [1, 1, 1] };
+  const wall = colourOf(L.wall), floor = colourOf(L.floor), pale = [0.2126, 0.7152, 0.0722].reduce((n, k, i) => n + k * (wall[i] + floor[i]) / 2, 0);
+  return { lamps: lamps.map(v => v * pale ** 0.6 * (map.underground ? 1.45 : 1)), wall };
+}
+// Prints the picture in black, white and a few inks, as the town's Noir overlay does. `style` comes from the town's
+// noir.options; nothing turns it off. Works before or after `show`, and never rebuilds the level.
+async function noir(style) {
+  print = style || null;
+  if (!shown || (!print && !comic)) return;
+  await drawing(); comic.print(print, shown.print); world.draw();
 }
 
 // Overhead cutaway (no `at`), or inside with the ceiling on.
@@ -646,5 +681,5 @@ function stage(at) {
   world.draw();
 }
 
-Object.assign(window.indoors, { show, stage, swing });
+Object.assign(window.indoors, { show, stage, swing, noir });
 })();

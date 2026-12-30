@@ -2,7 +2,7 @@
 
 How to use the interior generator page. To use it from code, see the [developer guide](DEVELOPERS.md).
 
-**On this page:** [Quick start](#quick-start) · [Controls](#controls) · [Places](#places) · [Eras and types](#eras-and-types) · [Sizes](#sizes) · [Furniture](#furniture) · [Art styles](#art-styles) · [Surfaces and lights](#surfaces-and-lights) · [Views](#views) · [Walking](#walking) · [Stairs and exits](#stairs-and-exits) · [Player starts](#player-starts) · [Grid](#grid) · [Quality](#quality) · [Links](#links) · [Export](#export) · [Troubleshooting](#troubleshooting) · [Limits](#limits)
+**On this page:** [Quick start](#quick-start) · [Controls](#controls) · [Places](#places) · [Eras and types](#eras-and-types) · [Sizes](#sizes) · [Furniture](#furniture) · [Art styles](#art-styles) · [Noir](#noir) · [Surfaces and lights](#surfaces-and-lights) · [Views](#views) · [Walking](#walking) · [Stairs and exits](#stairs-and-exits) · [Player starts](#player-starts) · [Grid](#grid) · [Quality](#quality) · [Links](#links) · [Export](#export) · [Troubleshooting](#troubleshooting) · [Limits](#limits)
 
 ## Quick start
 
@@ -184,6 +184,28 @@ The town generator has eras that are already drawn. Their names work in links he
 | `cel` | 1970s, cartoon. The town draws its cartoon city over its 1970s one |
 | `toon` | Modern, toon |
 
+## Noir
+
+![Four palettes, over different places and art styles](images/noir.jpg)
+
+Choose **Overlay → Noir** in any view. It prints the picture in black, white and crimson, and works over every place, era, art style, surface and light. The controls are the same as in the town generator.
+
+| Palette | Inks |
+|---|---|
+| Classic | Black, white and crimson |
+| Steel | Adds grey for the midtones |
+| Neon | Adds cyan for blue things and neon light |
+| Pulp | Adds mustard for yellow things and lava |
+| Custom | Adds a fourth colour you pick |
+
+- **Halftone** and **Film grain** change the pattern of dots. The inks stay the same.
+- **Light:** ordinary lamps print much alike, because the exposure adjusts to them. **Red alert** and **Neon** stand out, with pools of colour under the lamps.
+- **Lines** are black where it is light and white where it is dark, so you can read a cave or a dungeon.
+- **Crimson is for details:** books, chairs, rugs, doors on the flat map. Red brick walls stay black and white.
+- The grid, player starts and team markers keep their colours. The layout, camera and exported JSON do not change.
+
+Try the [Bijou Theater](http://localhost:8091/?era=mainstreet&kind=shop&name=Bijou%20Theater&size=small&seed=1957&walk=1&overlay=noir), a [torchlit home](http://localhost:8091/?kind=home&era=medieval&size=small&seed=7&light=torch&walk=1&overlay=noir) or a [neon bar](http://localhost:8091/?kind=restaurant&name=Cocktail%20Bar&era=modern&size=small&seed=7&light=neon&walk=1&overlay=noir&palette=neon) on the [local server](../README.md#run-your-own-copy).
+
 ## Surfaces and lights
 
 ![Surfaces and lights together](images/surfaces.jpg)
@@ -274,6 +296,10 @@ Every control works in the address, so a link opens an exact interior:
 | `seed` | A whole number |
 | `level` | Floor, from 0 |
 | `art` | `realistic comic cel toon` |
+| `overlay` | `off noir` |
+| `palette` | `classic steel neon pulp custom` |
+| `accent` | Six hex digits for the custom ink, for example `9a70ff` |
+| `halftone`, `grain` | `1` turns the effect on and `0` turns it off. Halftone starts on and grain off |
 | `surface` | `lava stone sandstone canyon marble obsidian jade ice overgrown rusted derelict` |
 | `light` | `torch candle lantern paper gas bulb fluorescent worklight daylight moonlight neon lava crystal toxic arcane alarm` |
 | `view` | `3d map tactical` |
@@ -294,6 +320,7 @@ The aliases `comic`, `comicmedieval`, `comicjapan`, `comicfuture`, `cel` and `to
 |---|---|
 | "This page uses files from the town generator" | Put `houses` next to this folder and reload. On Windows, if it is already there, clone this project again with `git clone -c core.symlinks=true` |
 | "3D failed to load" | Open the page through a web server, not as a file. If it already is, reload the page: a picture may have failed to download |
+| Choosing Noir does nothing | The `houses` folder is from before the town had it. Run `git pull` in it and reload |
 | 3D is slow | Set Quality to Medium or Low, or use a smaller Size |
 | The same seed gives something else after an update | See [Seeds and updates](DEVELOPERS.md#seeds-and-updates). Keep the exported JSON for levels you want to keep |
 

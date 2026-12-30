@@ -14,6 +14,7 @@ Random interiors for RPGs and tactical games, made in the browser from a seed. P
 | **11 eras** | Medieval, castle, feudal Japan, American West, Victorian, 1950s, Main Street (1950s), 1970s, 1990s, modern, future |
 | **3 sizes** | From a corner shop to a three-level dungeon up to 148 squares across |
 | **4 art styles** | Realistic, comic, 1980s cartoon, modern toon |
+| **Noir overlay** | Black, white and crimson over any of them, with grey, cyan, mustard or your own fourth ink |
 | **11 surfaces, 16 lights** | Turn any place to lava, ice or marble, and light it by torch, neon or moonlight |
 | **Stairs and exits** | Every staircase says where it leads and where you arrive |
 | **Player starts** | 4, 8 or 16 numbered starts, spread as far apart as possible |
@@ -26,6 +27,12 @@ The same choices and seed always give the same interior.
 ![The same rooms in the four art styles](docs/images/styles.jpg)
 
 ![Furniture](docs/images/furniture.jpg)
+
+## Noir
+
+Choose **Noir** under **Overlay**, in 3D, Walk or on the flat maps. The [guide](docs/GUIDE.md#noir) lists the palettes and some places to try.
+
+![Four palettes, over different places and art styles](docs/images/noir.jpg)
 
 ## Modern military interiors
 

@@ -76,12 +76,12 @@ async def main():
             await browser.close()
 
         # Full-size window, on its own, after the rest: is it smooth?
-        async def smooth(kind, size, era, seed, grid='', art='', name=''):
+        async def smooth(kind, size, era, seed, grid='', art='', name='', overlay=''):
             browser, tab = await page(); await tab.set_viewport_size({'width': 1600, 'height': 900})
-            await tab.goto(f'{URL}?kind={kind}&size={size}&era={era}&seed={seed}&grid={grid}&art={art}&name={name}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
+            await tab.goto(f'{URL}?kind={kind}&size={size}&era={era}&seed={seed}&grid={grid}&art={art}&name={name}&overlay={overlay}&walk=1'); await tab.wait_for_function(READY, timeout=20000)
             r = await tab.evaluate(WALK, await tab.evaluate("[...level.spawns.B[0], 4]"))
             drawn = await tab.evaluate("(() => { const r = world.renderer; r.info.autoReset = false; r.info.reset(); r.render(world.scene, world.camera); r.info.autoReset = true; return r.info.render.triangles; })()") # every pass: comic has several
-            check(r['fps'] >= 45 and drawn <= 550000, f"{size} {name or kind}{art and ' in ' + art}: {r['fps']} frames a second at 1600x900{grid and ' with the ' + grid + ' grid'}, {drawn} triangles")
+            check(r['fps'] >= 45 and drawn <= 550000, f"{size} {name or kind}{art and ' in ' + art}{overlay and ' with ' + overlay}: {r['fps']} frames a second at 1600x900{grid and ' with the ' + grid + ' grid'}, {drawn} triangles")
             await browser.close()
 
         # The page itself, by hand.
@@ -135,6 +135,8 @@ async def main():
                     if (!document.getElementById('cell').textContent.endsWith(' ' + indoors.label(c.col, c.row))) wrong.push(c.col + ',' + c.row + ' read ' + document.getElementById('cell').textContent); }
                   return { tried, wrong: wrong.slice(0, 3), shown: !!world.scene.getObjectByName('grid') }; }""", shape)
                 check(r['shown'] and r['tried'] > 20 and not r['wrong'], f'{shape} grid: the mouse reads the right cell {r}')
+                tops = [await tab.evaluate("([w, t]) => { document.getElementById('view3d').style.width = document.body.style.width = w + 'px'; document.getElementById('cell').textContent = t; return document.getElementById('view3d').getBoundingClientRect().top; }", [w, t]) for w in range(420, 700, 20) for t in ('', 'Square 12,07')]; await tab.evaluate("document.getElementById('view3d').style.width = document.body.style.width = ''")
+                check(tops[::2] == tops[1::2], f'naming a cell on the {shape} grid never moves the view, at any width: {sum(a != b for a, b in zip(tops[::2], tops[1::2]))} of {len(tops) // 2} widths moved')
             check(before == await tab.evaluate(camera), 'the grid leaves the camera alone')
             await tab.click('#next'); await tab.wait_for_function(READY); check(await tab.evaluate("world.scene.children.filter(o => o.name === 'grid').length") == 1, 'a new interior keeps the grid, once')
             await tab.check('#walk'); await tab.keyboard.down('w'); await tab.wait_for_timeout(300); await tab.keyboard.up('w'); stood = await tab.evaluate("JSON.stringify(indoors.where())")
@@ -216,12 +218,46 @@ async def main():
             check(await tab.evaluate(dark) > 90, 'comic drawings that failed are fetched again')
             await browser.close()
 
-        jobs = [controls(), quality(), comic(), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11), stairs('library', 'large', 'victorian', 4), stairs('lab', 'large', 'future', 4),
+        # Noir: every art and view in its own inks and no others, from where you stand, and gone without a trace when switched off.
+        async def noir():
+            browser, tab = await page(); red, extra = '220,20,60', {'steel': '106,118,133', 'neon': '0,216,235', 'pulp': '232,172,31', 'custom': '171,205,239'}
+            inks = "(() => { const r = world.renderer, c = document.createElement('canvas').getContext('2d'), s = new Set(); r.render(world.scene, world.camera); c.canvas.width = r.domElement.width; c.canvas.height = r.domElement.height; c.drawImage(r.domElement, 0, 0); const d = c.getImageData(0, 0, c.canvas.width, c.canvas.height).data; for (let i = 0; i < d.length; i += 4) s.add([d[i], d[i + 1], d[i + 2]].join()); return [...s]; })()"
+            state = "JSON.stringify([level.tiles, level.props, level.players, indoors.where(), world.camera.position, world.camera.quaternion])"
+            await tab.goto(f'{URL}?kind=restaurant&era=fifties&size=small&seed=7&walk=1'); await tab.wait_for_function(READY, timeout=20000); still = tab.locator('#view3d')
+            for art in ('realistic', 'comic', 'cel', 'toon'):
+                await tab.select_option('#art', art); await tab.wait_for_function(READY, timeout=20000); await tab.wait_for_timeout(300); bare, was = await tab.evaluate("(() => { world.renderer.render(world.scene, world.camera); return world.renderer.domElement.toDataURL(); })()"), await tab.evaluate(state)
+                await tab.select_option('#overlay', 'noir'); await tab.wait_for_function("document.getElementById('noirBox').hidden === false"); await tab.wait_for_timeout(400); seen = set(await tab.evaluate(inks))
+                check(seen == {'0,0,0', '255,255,255', red} and was == await tab.evaluate(state), f'noir over {art}: black, white and crimson only, from where you stand {sorted(seen)[:5]}')
+                await tab.select_option('#overlay', 'off'); await tab.wait_for_timeout(300)
+                check(bare == await tab.evaluate("(() => { world.renderer.render(world.scene, world.camera); return world.renderer.domElement.toDataURL(); })()"), f'noir off again brings back exactly the same {art} picture')
+            await tab.select_option('#art', 'realistic'); await tab.select_option('#overlay', 'noir'); await tab.wait_for_function(READY); looks = set()
+            for palette, ink in extra.items():
+                await tab.select_option('#palette', palette)
+                if palette == 'custom': await tab.fill('#accent', '#abcdef')
+                await tab.wait_for_timeout(200); seen = set(await tab.evaluate(inks)); check(seen <= {'0,0,0', '255,255,255', red, ink} and len(seen) > 2, f'noir {palette}: no stray colours {sorted(seen)[:6]}')
+            await tab.select_option('#palette', 'classic')
+            for box in ('#halftone', '#grain', '#halftone'): looks.add(await still.screenshot()); await tab.click(box); await tab.wait_for_timeout(200)
+            looks.add(await still.screenshot()); check(len(looks) == 4, f'halftone and grain each change the print: {len(looks)} of 4 pictures')
+            await tab.wait_for_timeout(300); drawn = await tab.evaluate("world.renderer.info.render.frame"); await tab.wait_for_timeout(500); check(drawn == await tab.evaluate("world.renderer.info.render.frame"), 'a still view in noir draws nothing')
+            await tab.select_option('#players', '4'); await tab.evaluate("document.activeElement.blur()"); await tab.keyboard.press('Escape'); await tab.wait_for_timeout(400); colour = "[1, 3, 5].map(i => parseInt(indoors.COLOURS[1].slice(i, i + 2), 16)).join()"
+            check(await tab.evaluate(colour) in await tab.evaluate(inks), 'player starts keep their colours in noir'); await tab.select_option('#players', '0')
+            await tab.click('#next'); await tab.wait_for_function(READY, timeout=20000); await tab.wait_for_timeout(200); check(set(await tab.evaluate(inks)) <= {'0,0,0', '255,255,255', red}, 'a new interior stays in noir')
+            # The flat maps, before the labels go on.
+            flat = "(() => { const d = printed.data, s = new Set(); for (let i = 0; i < d.length; i += 4) s.add([d[i], d[i + 1], d[i + 2]].join()); return [...s]; })()"
+            await tab.goto(f'{URL}?kind=sewer&era=victorian&size=small&seed=7&view=map&overlay=noir&palette=neon'); check(set(await tab.evaluate(flat)) == {'0,0,0', '255,255,255', red, extra['neon']}, 'a link opens the flat map in neon noir')
+            await tab.select_option('#view', 'tactical'); before = await tab.evaluate("document.getElementById('map').toDataURL()"); await tab.evaluate("scrollTo(0, 9999)"); box = await tab.locator('#map').bounding_box(); spot = await tab.evaluate("[(level.spawns.A[0][0] + .5) / level.width, (level.spawns.A[0][1] + .5) / level.height]")
+            await tab.mouse.move(box['x'] + spot[0] * box['width'], box['y'] + spot[1] * box['height']); check(await tab.evaluate("!!hover") and before != await tab.evaluate("document.getElementById('map').toDataURL()"), 'line of sight shows over the printed map')
+            await tab.mouse.move(1, 1); await tab.select_option('#overlay', 'off'); await tab.select_option('#view', 'map'); plain = await tab.evaluate("document.getElementById('map').toDataURL()"); await tab.goto(f'{URL}?kind=sewer&era=victorian&size=small&seed=7&view=map'); check(plain == await tab.evaluate("document.getElementById('map').toDataURL()"), 'the flat map without noir is as it was')
+            await tab.route('**/houses/noir.js', lambda r: r.fulfill(status=404, body='')); found = len(problems); await tab.goto(f'{URL}?kind=home&size=small&seed=3&overlay=noir'); await tab.wait_for_function(READY, timeout=20000)
+            problems[found:] = [x for x in problems[found:] if '404' not in x]; check(len(problems) == found, 'a noir link still opens the place when the town copy is from before noir')
+            await browser.close()
+
+        jobs = [controls(), quality(), comic(), noir(), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11), stairs('library', 'large', 'victorian', 4), stairs('lab', 'large', 'future', 4),
                 cross('shop', 'small', 'west', 4), cross('shop', 'medium', 'modern', 4, 'Gun Range'), cross('shop', 'large', 'modern', 4, 'Hardware Store'), cross('shop', 'large', 'modern', 4, 'Clothing Store'), cross('shop', 'small', 'comicmedieval', 4, 'Tailor'), cross('office', 'medium', 'comicfuture', 4), cross('home', 'medium', 'cel', 4), cross('shop', 'medium', 'toon', 4, 'Clothing Store'), cross('shop', 'medium', 'comic', 4, 'Record Store'), cross('restaurant', 'large', 'fifties', 2), cross('prison', 'large', 'modern', 4), cross('library', 'small', 'japan', 2), cross('lab', 'small', 'medieval', 1), cross('sewer', 'medium', 'modern', 3), explore('dungeon', 'large', 'medieval', 6)]
         for r in await asyncio.gather(*map(taking_turns, jobs), return_exceptions=True):
             if isinstance(r, Exception): problems.append(f'{type(r).__name__}: {str(r)[:300]}')
-        for place in (('dungeon', 'large', 'castle', 3, 'hex'), ('office', 'large', 'modern', 3), ('library', 'large', 'modern', 7), ('lab', 'large', 'medieval', 2), ('cave', 'large', 'west', 3), ('shop', 'large', 'modern', 3, '', '', 'Clothing Store'), ('shop', 'large', 'nineties', 3, '', '', 'Grocery'), ('office', 'large', 'modern', 3, '', 'comic'), ('lab', 'large', 'medieval', 2, '', 'comic'), ('office', 'large', 'modern', 3, '', 'cel'), ('lab', 'large', 'medieval', 2, '', 'toon')): await smooth(*place)
+        for place in (('dungeon', 'large', 'castle', 3, 'hex'), ('office', 'large', 'modern', 3), ('library', 'large', 'modern', 7), ('lab', 'large', 'medieval', 2), ('cave', 'large', 'west', 3), ('shop', 'large', 'modern', 3, '', '', 'Clothing Store'), ('shop', 'large', 'nineties', 3, '', '', 'Grocery'), ('office', 'large', 'modern', 3, '', 'comic'), ('lab', 'large', 'medieval', 2, '', 'comic'), ('office', 'large', 'modern', 3, '', 'cel'), ('lab', 'large', 'medieval', 2, '', 'toon'), ('office', 'large', 'modern', 3, '', '', '', 'noir'), ('lab', 'large', 'medieval', 2, '', 'comic', '', 'noir')): await smooth(*place)
     print('\n'.join('ok    ' + d for d in done)); print('\n'.join('FAIL  ' + x for x in problems))
     sys.exit(bool(problems))
 
-asyncio.run(asyncio.wait_for(main(), 160))
+asyncio.run(asyncio.wait_for(main(), 180))

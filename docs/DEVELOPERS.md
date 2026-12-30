@@ -2,7 +2,7 @@
 
 How to use the generator in a game, and how to change it. For the page itself, see the [guidebook](GUIDE.md).
 
-**On this page:** [Make a level](#make-a-level) · [Use what is in it](#use-what-is-in-it) · [Show it in 3D](#show-it-in-3d) · [All the calls](#all-the-calls) · [Add your own models](#add-your-own-models) · [Seeds and updates](#seeds-and-updates) · [Ship it offline](#ship-it-offline) · [Files](#files) · [How it works](#how-it-works) · [Tests](#tests) · [Publishing](#publishing) · [Add things](#add-things) · [Licences](#licences)
+**On this page:** [Make a level](#make-a-level) · [Use what is in it](#use-what-is-in-it) · [Show it in 3D](#show-it-in-3d) · [All the calls](#all-the-calls) · [Noir](#noir) · [Add your own models](#add-your-own-models) · [Seeds and updates](#seeds-and-updates) · [Ship it offline](#ship-it-offline) · [Files](#files) · [How it works](#how-it-works) · [Tests](#tests) · [Publishing](#publishing) · [Add things](#add-things) · [Licences](#licences)
 
 It is plain HTML and JavaScript with no build step. It draws with the town's own 3D code, textures and three.js: `public/houses` and `public/textures` are links into `../houses`, a copy of the [town generator](https://github.com/Yonk-labs/exterior-map-gen).
 
@@ -88,6 +88,7 @@ For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index
 |---|---|
 | `indoors.interior(options)` | Makes a level |
 | `indoors.show(element, map, options)` | Builds the 3D view. Wait for it with `await`. `options.quality` is `high`, `medium` or `low`. `options.art` overrides the level's own. Set `map.surface` and `map.light` first to dress it differently |
+| `indoors.noir(style)` | Prints the 3D view in noir, or stops with `null`. Works before or after `show` and never rebuilds the level. See [Noir](#noir) |
 | `indoors.walk(map, on, element, from, { floor, leave })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The two callbacks are kept from the first call. The same place in a new look keeps the walker where they stand |
 | `indoors.where()` | Where the walker is: `{ x, z, yaw }` in squares |
 | `indoors.players(map, n)` | Shows the first `n` numbered starts in 3D; 0 hides them. Call it after `show` |
@@ -101,6 +102,17 @@ For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index
 The lists behind the menus: `indoors.KINDS`, `ERAS`, `SIZES`, `ARTS`, `NAMES` (types by place and era), `PIECES` (furniture, as `[width, depth, class]` in squares), `looks.SURFACES` and `looks.LAMPS`.
 
 In Node, `interior.js` gives you `interior` and the lists.
+
+## Noir
+
+`style` comes from the town's `noir.options(palette, custom, halftone, grain)`. Load `houses/noir.js` for it, next to the town's other scripts.
+
+```js
+await indoors.noir(noir.options('steel', null, true, false)); // classic, steel, neon, pulp, or 'custom' with a colour such as '#9a70ff'
+await indoors.noir(null);                                      // off
+```
+
+It is a setting of the view, not of the level: it stays on when you show another one. The town's own `world.noir` is for the town's page and does not work here.
 
 ## Add your own models
 
@@ -120,6 +132,7 @@ world.draw(); // a still view is only drawn when something asks for it
 - Your models stay in the scene when a new level is shown. Remove the old ones yourself.
 - Lamp light is stored in the room, so your models get an even light instead of each lamp's.
 - In comic, cartoon and toon your models are drawn as they are, with no ink lines or shadow. Walls and furniture still hide them.
+- In noir your models are printed with the room. Only objects named `grid` or `players` keep their colours.
 
 ## Seeds and updates
 
@@ -154,7 +167,7 @@ The copy is about 46 MB and loads nothing from the internet. To make it smaller,
 | `public/looks.js` | What each era, surface and light looks like |
 | `public/pieces.js` | Draws every piece of furniture, and what stands on the shelves |
 | `public/view.js` | 3D scene, lamp light, quality levels |
-| `public/comic.js` | The three drawn styles: how each shades, and how it draws its lines. Loaded only when a level asks for one |
+| `public/comic.js` | The three drawn styles: how each shades, and how it draws its lines. Also the noir print. Loaded only when one of them is asked for |
 | `public/comic/`, `cel/`, `toon/` | Each style's 22 painted tiles, and a list such as `cel.json`, which says which tile and colour each surface gets |
 | `public/walk.js` | Walking, collision, touch |
 | `public/grid.js` | Square and hex coordinates, and the numbered player starts |
@@ -188,6 +201,13 @@ Every choice uses seeded dice, so adding or reordering one changes what old seed
 - The room is drawn into two pictures at once, one of its colours and one of the direction each face points. A last pass finds the edges and draws the lines, or for toon the light along them.
 - Only the drawing changes. Layout, camera and lamps are the same as in realistic.
 
+**Noir**
+
+- The finished picture, realistic or drawn, goes to a texture first. One more pass (`PRESS` in `comic.js`) picks an ink for each pixel, so nothing but the chosen inks reaches the screen.
+- Exposure is worked out once per level from its average lamp light and how pale its floor and walls are (`exposure` in `view.js`). That also takes the colour of the lamps out, so torchlight does not turn plaster crimson.
+- Lines come from bends in the depth picture, measured against the width of a pixel, so one limit works at any distance.
+- The flat map uses the town's `noir.print` and keeps the printed picture while the mouse moves.
+
 ## Tests
 
 ```sh
@@ -200,7 +220,7 @@ python3 tools/playtest.py    # plays it in a real browser (about two minutes; ne
 The play-test uses `http://localhost:8091/`; give another address as its argument. It:
 
 - walks to the far end of levels with real key presses, and takes the stairs both ways
-- tries every quality level and art style, both grids, and the player starts for each size
+- tries every quality level and art style, noir over each of them and in every palette, both grids, and the player starts for each size
 - walks on a phone-sized touch screen
 - times the largest places, and checks that nothing comes from the internet
 

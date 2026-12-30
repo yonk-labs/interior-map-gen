@@ -203,6 +203,15 @@ for (const kind of KINDS) for (const era of erasFor(kind)) {
   }
 }
 for (const [town, era, art] of [['comic', 'seventies', 'comic'], ['comicmedieval', 'medieval', 'comic'], ['comicjapan', 'japan', 'comic'], ['comicfuture', 'future', 'comic'], ['cel', 'seventies', 'cel'], ['toon', 'modern', 'toon']]) assert.deepStrictEqual(interior({ kind: 'home', era: town, seed: 3 }), interior({ kind: 'home', era, art, seed: 3 }), town);
+// Noir borrows the town's palettes. Whatever the palette, the flat map keeps floors white, walls black and doors crimson.
+{
+  const noir = require('./public/houses/noir.js'), hex = c => [1, 3, 5].map(i => parseInt(c.length === 4 ? c[(i + 1) / 2] + c[(i + 1) / 2] : c.slice(i, i + 2), 16));
+  for (const palette of ['classic', 'steel', 'neon', 'pulp', 'custom']) for (const [t, want] of [[T.FLOOR, '255,255,255'], [T.WALL, '0,0,0'], [T.DOOR, '220,20,60']]) {
+    const data = new Uint8ClampedArray(16 * 16 * 4).fill(255); for (let i = 0; i < data.length; i += 4) data.set(hex(noir.tiles[t]), i);
+    noir.print({ width: 16, height: 16, data }, noir.options(palette, '#abcdef', true, false));
+    for (let i = 0; i < data.length; i += 4) assert.strictEqual(data.slice(i, i + 3).join(), want, `${palette}: tile ${t} prints as another ink`);
+  }
+}
 // Every piece turns up somewhere, and feudal Japan keeps its own furniture.
 {
   const met = new Set(), gather = (o, list = met) => { for (let level = 0, n = 1; level < n; level++) { const m = interior({ ...o, level }); n = m.levels; for (const q of m.props) list.add(q.piece); } return list; };

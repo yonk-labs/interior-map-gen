@@ -12,6 +12,7 @@
   #view3d canvas { position: absolute; max-width: none; }
   input[type=number] { width: 90px; }
   #info b { color: #fff; }
+  #cell { min-width: 8em; } #cell::before { content: '\200b'; } /* keeps its place while empty, so naming a cell never moves the view under the mouse */
   a { color: #9fc4e8; }
   /* Touch walking: the view takes the whole screen, with a thumb stick and a way out. */
   body.touchwalk nav { display: none; }
@@ -20,6 +21,10 @@
   #stick { position: absolute; left: 24px; bottom: 24px; width: 120px; height: 120px; border-radius: 50%; background: #0006; border: 2px solid #fff6; touch-action: none; z-index: 2; }
   #stick i { position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 50%; background: #fffb; }
   #leave { position: absolute; right: 12px; top: 12px; z-index: 2; font: 16px system-ui; padding: 10px 16px; }
+  #noirBox { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  #accent { width: 34px; height: 23px; padding: 1px; vertical-align: middle; }
+  #inks { display: inline-flex; border: 1px solid #888; }
+  #inks i { width: 15px; height: 15px; }
   [hidden] { display: none !important; }
 </style>
 <nav>
@@ -30,6 +35,14 @@
   <label>Surface <select id="surface"></select></label>
   <label>Light <select id="light"></select></label>
   <label>Art <select id="art"><option value="">Era's own</option><option value="realistic">Realistic</option><option value="comic">Comic</option><option value="cel">Cartoon (1980s cel)</option><option value="toon">Toon (modern)</option></select></label>
+  <label>Overlay <select id="overlay"><option value="off">Off</option><option value="noir">Noir</option></select></label>
+  <span id="noirBox" hidden>
+    <label>Palette <select id="palette"><option value="classic">Classic</option><option value="steel">Steel</option><option value="neon">Neon</option><option value="pulp">Pulp</option><option value="custom">Custom</option></select></label>
+    <span id="inks" aria-hidden="true"></span>
+    <label id="accentBox">Fourth colour <input type="color" id="accent" value="#9a70ff"></label>
+    <label><input type="checkbox" id="halftone" checked> Halftone</label>
+    <label><input type="checkbox" id="grain"> Film grain</label>
+  </span>
   <label>Seed <input id="seed" type="number" min="0" value="7"></label>
   <button id="next">New interior</button>
   <label id="floorBox">Floor <select id="floor"></select></label>
@@ -57,6 +70,7 @@
 <script src="houses/civic.js"></script>
 <script src="houses/shopart.js"></script>
 <script src="houses/view3d.js"></script>
+<script src="houses/noir.js"></script>
 <script src="interior.js"></script>
 <script src="looks.js"></script>
 <script src="grid.js"></script>
@@ -65,13 +79,21 @@
 <script src="walk.js"></script>
 <script>if (typeof T === 'undefined' || !window.indoors) document.body.innerHTML = '<p style="padding:2rem;font:1.1rem system-ui">This page uses files from the town generator. Put the <b>houses</b> project next to this folder (git clone https://github.com/Yonk-labs/exterior-map-gen.git ../houses) and reload.</p>';</script>
 <script>
-const $ = id => document.getElementById(id), S = 18, ctx = $('map').getContext('2d');
+const $ = id => document.getElementById(id), S = 18, ctx = $('map').getContext('2d', { willReadFrequently: true });
 const NAMES = { home: 'Home', lab: 'Science lab', castle: 'Castle', japan: 'Feudal Japan', west: 'American West', fifties: '1950s', mainstreet: 'Main Street (1950s)', seventies: '1970s', nineties: '1990s' }, title = v => NAMES[v] || v[0].toUpperCase() + v.slice(1);
 let level, hover = null, built, cameFrom, crowd = 0; // crowd: how many players were asked for; a small place may show fewer
 
 for (const [el, list] of [[$('kind'), indoors.KINDS], [$('size'), indoors.SIZES], [$('era'), indoors.ERAS]]) {
   el.add(new Option('Random', ''));
   list.forEach(v => el.add(new Option(title(v), v)));
+}
+
+// Noir: the town's overlay, over any place and art. It changes the picture, never the level.
+let ink = null, printed; // the chosen inks, and the flat map as last printed, kept while the mouse moves over it
+function inks() {
+  $('noirBox').hidden = $('overlay').value !== 'noir'; $('accentBox').hidden = $('palette').value !== 'custom'; printed = null;
+  ink = $('noirBox').hidden ? null : noir.options($('palette').value, $('accent').value, $('halftone').checked, $('grain').checked);
+  if (ink) $('inks').replaceChildren(...[[0, 0, 0], [255, 255, 255], ink.red, ink.accent].filter(Boolean).map(c => { const i = document.createElement('i'); i.style.background = `rgb(${c})`; return i; }));
 }
 
 // What kind of shop, restaurant and so on: the names that exist for this place, in this era if one is chosen.
@@ -93,27 +115,26 @@ for (const [el, list] of [[$('surface'), looks.SURFACES], [$('light'), looks.LAM
   for (const k in list) el.add(new Option(list[k].label, k));
 }
 
-// The map uses the era's own wood, floor, wall and cloth colours.
-function draw2d() {
-  const L = looks.look(level.kind, level.era, level), map = $('map'), side = 'rgba(0,0,0,.35)';
-  map.width = level.width * S; map.height = level.height * S;
-  const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
-  const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); };
-  const ground = L.floor[1], colors = { [T.WALL]: '#141518', [T.FLOOR]: ground, [T.COVER]: ground, [T.TREE]: ground, [T.DOOR]: '#e0b04a', [T.FENCE]: '#7c868c', [T.WATER]: L.water || '#3c6470', [T.BRIDGE]: L.wood[1] };
+const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
+const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); };
+// The map uses the era's own wood, floor, wall and cloth colours. In noir it uses the town's tones, which print clearly in any palette.
+function plan(map) {
+  const L = looks.look(level.kind, level.era, level), side = ink ? '#000' : 'rgba(0,0,0,.35)';
+  const ground = ink ? noir.tiles[T.FLOOR] : L.floor[1], colors = ink ? { ...noir.tiles, [T.COVER]: ground, [T.TREE]: ground } : { [T.WALL]: '#141518', [T.FLOOR]: ground, [T.COVER]: ground, [T.TREE]: ground, [T.DOOR]: '#e0b04a', [T.FENCE]: '#7c868c', [T.WATER]: L.water || '#3c6470', [T.BRIDGE]: L.wood[1] };
   level.tiles.forEach((row, y) => row.forEach((v, x) => tile(x, y, colors[v])));
   ctx.strokeStyle = 'rgba(0,0,0,.08)';
   for (let x = 0; x < level.width; x++) for (let y = 0; y < level.height; y++) ctx.strokeRect(x * S + .5, y * S + .5, S, S);
-  const fills = { low: L.wood[1], tall: L.dark[1], flat: L.rug[0], stairs: '#e8e0cc' };
-  const gear = { kitrack: '#445034', fieldcase: '#818349', silo: '#374245', opsdisplay: '#112f45', maptable: '#418c97', hospitalbed: '#f4faf9', medcart: '#298779', aisleline: L.lineColour };
+  const fills = ink ? { low: '#8c8c8c', tall: '#383838', flat: '#c0c0c0', stairs: '#ffffff' } : { low: L.wood[1], tall: L.dark[1], flat: L.rug[0], stairs: '#e8e0cc' };
+  const gear = ink ? { aisleline: '#383838' } : { kitrack: '#445034', fieldcase: '#818349', silo: '#374245', opsdisplay: '#112f45', maptable: '#418c97', hospitalbed: '#f4faf9', medcart: '#298779', aisleline: L.lineColour };
   for (const p of [...level.props].sort((a, b) => (indoors.PIECES[b.piece][2] === 'flat') - (indoors.PIECES[a.piece][2] === 'flat'))) {
     const type = indoors.PIECES[p.piece][2];
-    if (!fills[type]) { if (type === 'wall' && p.piece === 'sconce') dot(p.x, p.y, .16, L.light); continue; }
+    if (!fills[type]) { if (type === 'wall' && p.piece === 'sconce') dot(p.x, p.y, .16, ink ? '#000' : L.light); continue; }
     const pad = type === 'flat' ? 1 : 2, x = p.x * S + pad, y = p.y * S + pad, w = p.w * S - pad * 2, h = p.h * S - pad * 2;
     ctx.globalAlpha = type === 'flat' ? .45 : 1;
     ctx.fillStyle = gear[p.piece] || fills[type];
     if (p.piece === 'aisleline') ctx.fillRect(x + w / 2 - 1, y, 2, h);
     else ctx.fillRect(x, y, w, h);
-    if (p.piece === 'silo') { dot(p.x + 2, p.y + 2, 2.2, '#e7b547'); dot(p.x + 2, p.y + 2, 1.9, '#1f272a'); dot(p.x + 2, p.y + 2, .82, '#db593d'); }
+    if (p.piece === 'silo') { dot(p.x + 2, p.y + 2, 2.2, ink ? '#fff' : '#e7b547'); dot(p.x + 2, p.y + 2, 1.9, '#1f272a'); dot(p.x + 2, p.y + 2, .82, ink ? '#dc143c' : '#db593d'); }
     ctx.globalAlpha = 1;
     if (type === 'flat') continue;
     ctx.strokeStyle = side; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
@@ -121,11 +142,18 @@ function draw2d() {
     if (type !== 'stairs') ctx.fillRect(...[[x, y, w, 3], [x, y, 3, h], [x, y + h - 3, w, 3], [x + w - 3, y, 3, h]][p.turn]);
     else for (let n = 1; n < 5; n++) p.h > p.w ? ctx.fillRect(x, y + n * h / 5, w, 1) : ctx.fillRect(x + n * w / 5, y, 1, h);
   }
+  if (ink) ctx.putImageData(printed = noir.print(ctx.getImageData(0, 0, map.width, map.height), ink), 0, 0);
+}
+// The map, then what has to stay readable over it: the grid, labels, starts and what can be seen.
+function draw2d() {
+  const map = $('map');
+  map.width = level.width * S; map.height = level.height * S;
+  if (printed) ctx.putImageData(printed, 0, 0); else plan(map);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if ($('grid').value) grid2d(map);
-  const label = (text, x, y, back = '#f4ead2') => { ctx.font = 'bold 11px system-ui'; const w = ctx.measureText(text).width + 8; x = Math.max(w / 2, Math.min(map.width - w / 2, x)); ctx.fillStyle = back; ctx.fillRect(x - w / 2, y - 8, w, 15); ctx.fillStyle = '#111'; ctx.fillText(text, x, y); };
+  const label = (text, x, y, back = ink ? '#fff' : '#f4ead2', front = '#111') => { ctx.font = 'bold 11px system-ui'; const w = ctx.measureText(text).width + 8; x = Math.max(w / 2, Math.min(map.width - w / 2, x)); ctx.fillStyle = back; ctx.fillRect(x - w / 2, y - 8, w, 15); ctx.fillStyle = front; ctx.fillText(text, x, y); };
   if ($('view').value === 'map') for (const r of level.rooms) if (r.type !== 'corridor') label(title(r.type), (r.x + r.w / 2) * S, (r.y + r.h / 2) * S);
-  for (const e of level.exits) label(e.to === 'out' ? 'Way out' : e.up ? 'Up' : 'Down', (e.x + .5) * S, (e.y + .5) * S, '#9fe0a0');
+  for (const e of level.exits) label(e.to === 'out' ? 'Way out' : e.up ? 'Up' : 'Down', (e.x + .5) * S, (e.y + .5) * S, ...ink ? ['#000', '#fff'] : ['#9fe0a0']);
   const players2d = () => {
     ctx.font = `bold ${S * .6}px system-ui`; ctx.lineWidth = 3; ctx.strokeStyle = '#000';
     level.players.slice(0, +$('players').value).forEach(([x, y], i) => { dot(x, y, .5, indoors.COLOURS[i]); ctx.strokeText(i + 1, (x + .5) * S, (y + .5) * S); ctx.fillStyle = '#fff'; ctx.fillText(i + 1, (x + .5) * S, (y + .5) * S); });
@@ -179,6 +207,7 @@ async function render() {
   if (!is3d) return draw2d();
   try {
     const wanted = level;
+    await indoors.noir(ink);
     if (built !== wanted) { await indoors.show($('view3d'), wanted, { quality: $('quality').value !== 'auto' ? $('quality').value : matchMedia('(pointer: coarse)').matches ? 'low' : 'high' }); if (level !== wanted) return; built = wanted; }
     indoors.walk(level, $('walk').checked, $('view3d'), cameFrom, { leave() { $('walk').checked = false; render(); }, floor(to) { cameFrom = level.level; $('floor').value = to; build(); } });
     indoors.grid(level, $('grid').value); indoors.players(level, +$('players').value);
@@ -196,7 +225,7 @@ function build() {
   $('floor').replaceChildren(...Array.from({ length: level.levels }, (_, n) => new Option(level.underground ? `Level ${n + 1}` : n ? `Floor ${n + 1}` : 'Ground', n)));
   $('floor').value = level.level;
   $('floorBox').hidden = level.levels < 2;
-  hover = null;
+  hover = printed = null;
   render();
 }
 const fresh = () => { cameFrom = undefined; $('floor').value = 0; build(); };
@@ -205,6 +234,7 @@ $('name').onchange = $('size').onchange = $('seed').onchange = fresh;
 $('surface').onchange = $('light').onchange = $('art').onchange = $('quality').onchange = () => { cameFrom = undefined; build(); };
 $('floor').onchange = () => { cameFrom = undefined; build(); };
 $('view').onchange = render;
+$('overlay').onchange = $('palette').onchange = $('halftone').onchange = $('grain').onchange = $('accent').oninput = () => { inks(); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.noir(ink).catch(e => { $('info').textContent = 'Noir failed to load: ' + e.message; }); };
 $('grid').onchange = () => { $('grid').blur(); point(null); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.grid(level, $('grid').value); };
 $('players').onchange = () => { crowd = +$('players').value; $('players').blur(); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.players(level, +$('players').value); };
 $('view3d').onpointermove = e => { if ($('grid').value && built === level) point($('walk').checked ? null : indoors.pointed(e, $('view3d'))); };
@@ -231,6 +261,11 @@ $('save').onclick = () => {
 const asked = new URLSearchParams(location.search);
 const town = indoors.drawnEra(asked.get('era')); if (town) { asked.set('era', town[0]); asked.set('art', town[1]); } // the town's drawn eras
 for (const k of ['kind', 'era', 'size', 'seed', 'surface', 'light', 'art', 'view', 'grid', 'quality']) if (asked.has(k)) $(k).value = asked.get(k);
+if (asked.get('overlay') === 'noir' && typeof noir !== 'undefined') $('overlay').value = 'noir'; // a town copy from before noir still opens the place
+if ([...$('palette').options].some(o => o.value === asked.get('palette'))) $('palette').value = asked.get('palette');
+if (/^[0-9a-f]{6}$/i.test(asked.get('accent'))) $('accent').value = '#' + asked.get('accent');
+$('halftone').checked = asked.get('halftone') !== '0'; $('grain').checked = asked.get('grain') === '1';
+inks();
 crowd = Math.max(0, Math.trunc(+asked.get('players')) || 0);
 if (asked.has('name') && !$('kind').value) {
   const name = asked.get('name');
