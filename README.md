@@ -4,6 +4,8 @@ Random interiors for RPGs and tactical games, made in the browser from a seed. P
 
 **Try it:** https://yonk.dev/interior-map-gen/
 
+[What changed](docs/CHANGELOG.md) · [Guidebook](docs/GUIDE.md) · [Developer guide](docs/DEVELOPERS.md)
+
 ![Eleven kinds of place](docs/images/places.jpg)
 
 ## What you get

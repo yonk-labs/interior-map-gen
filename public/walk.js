@@ -31,7 +31,7 @@
   let map, el, at, on = false, saved, pitch = 0, last = 0, hooks, busy = false;
   const stick = { x: 0, y: 0 }; // touch thumb stick, -1..1
   let pad, knob, way;
-  const live = () => on && !el.hidden && !busy, moving = () => keys.size || stick.x || stick.y;
+  const live = () => on && !el.hidden && !busy, moving = () => keys.size > Number(keys.has('shift')) || stick.x || stick.y;
 
   function look() {
     const c = world.camera, flat = Math.cos(pitch);
@@ -53,9 +53,9 @@
     const dx = (Math.sin(at.yaw) * f - Math.cos(at.yaw) * s) * v, dz = (Math.cos(at.yaw) * f + Math.sin(at.yaw) * s) * v;
     if (!blocked(map, at.x + dx, at.z, at.y)) at.x += dx; // one axis at a time, so you slide along walls
     if (!blocked(map, at.x, at.z + dz, at.y)) at.z += dz;
-    at.y = footing(map, at.x, at.z, at.y);
+    at.y = footing(map, at.x, at.z, at.y) ?? at.y;
     look();
-    const stairs = map.exits.find(e => e.to !== 'out' && e.x === Math.floor(at.x) && e.y === Math.floor(at.z));
+    const stairs = at.y === 0 && map.exits.find(e => e.to !== 'out' && e.x === Math.floor(at.x) && e.y === Math.floor(at.z));
     if (stairs) { last = 0; busy = true; return hooks.floor(stairs.to); }
     requestAnimationFrame(step);
   }
@@ -63,13 +63,13 @@
   function hook() {
     addEventListener('keydown', e => {
       const k = e.key.toLowerCase();
-      if (!on || el.hidden || e.ctrlKey || e.metaKey || e.altKey || /SELECT|TEXTAREA/.test(e.target.tagName) || e.target.type === 'number') return;
+      if (!on || el.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable || /^(SELECT|TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
       if (k === 'escape') return hooks.leave();
       if (!MOVES.includes(k)) return;
       e.preventDefault();
       const idle = !moving();
       keys.add(k);
-      if (idle) requestAnimationFrame(step);
+      if (idle && moving()) requestAnimationFrame(step);
     });
     addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
     addEventListener('blur', () => keys.clear());

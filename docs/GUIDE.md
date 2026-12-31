@@ -25,7 +25,7 @@ To reach your own copy from a phone on the same network, use the computer's addr
 | Surface | Era's own, or 11 themes | What walls, floor and rock are made of |
 | Light | Era's own, or 16 kinds | Colour, strength and lamp fitting |
 | Art | Era's own, Realistic, Comic, Cartoon (1980s cel), Toon (modern) | How it is drawn |
-| Seed | Any whole number | Which interior you get |
+| Seed | A number or text such as `door-12` | Which interior you get |
 | Floor | One entry per floor | Buildings count up, dungeons and caves count down |
 | View | 3D, Map, Tactical | How you look at it |
 | Quality | Auto, High, Medium, Low | How much detail 3D draws |
@@ -318,7 +318,7 @@ Every control works in the address, so a link opens an exact interior:
 | `name` | A type from [the tables above](#eras-and-types) |
 | `era` | `medieval castle japan west victorian fifties mainstreet seventies nineties modern future`, or a [town era](#art-styles) |
 | `size` | `small medium large` |
-| `seed` | A whole number |
+| `seed` | A number or text such as `door-12`. Export JSON saves the equivalent whole number |
 | `level` | Floor, from 0 |
 | `art` | `realistic comic cel toon` |
 | `overlay` | `off noir` |

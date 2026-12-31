@@ -20,6 +20,7 @@ function cells(map, shape) {
 
 // The cell at a point, or null in a wall.
 function cellAt(map, shape, px, py) {
+  if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
   let best = null, near = Infinity;
   const guess = shape === 'hex' ? Math.round((py - TOP) / ROW) : Math.floor(py);
   for (const row of shape === 'hex' ? [guess - 1, guess, guess + 1] : [guess]) {

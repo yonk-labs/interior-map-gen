@@ -93,7 +93,7 @@ For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index
 | `indoors.noir(style)` | Prints the 3D view in noir, or stops with `null`. Works before or after `show` and never rebuilds the level. See [Noir](#noir) |
 | `indoors.walk(map, on, element, from, { floor, leave })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The two callbacks are kept from the first call. The same place in a new look keeps the walker where they stand |
 | `indoors.where()` | Where the walker is: `{ x, y, z, yaw }` in squares. `y` is the height of their feet: 0 on the floor |
-| `indoors.sees(map, a, b)` | Whether two people see each other. Each is `[x, y]`, or `[x, y, true]` on the catwalks |
+| `indoors.sees(map, a, b)` | Whether two people see each other. Each is `[x, y]`, or `[x, y, true]` on the catwalks. Uses the square containing each point. Returns false for off-map points or a missing deck |
 | `indoors.players(map, n)` | Shows the first `n` numbered starts in 3D; 0 hides them. Call it after `show` |
 | `indoors.COLOURS` | The 16 player colours |
 | `indoors.grid(map, shape)` | Shows a `'square'` or `'hex'` grid in 3D; `''` hides it. Call it after `show` |
@@ -164,6 +164,8 @@ The same request always gives the same level, until the generator itself changes
 | Place, type, era and size | Walls, rooms and spots are kept. A piece of furniture can become another make of the same size, such as a couch for a sofa |
 | Some of them, the rest left to the seed | The seed can pick something else, because the lists have grown |
 
+The December 31 marker corrections are an exception. Regenerating a saved seed can move misplaced bed, loot, guard and encounter spots. The generator reserves the old marker positions while choosing player starts so those corrections can keep existing starts.
+
 For a level that must never change, keep the exported JSON instead of the seed.
 
 ## Ship it offline
@@ -206,7 +208,7 @@ The copy is about 46 MB and loads nothing from the internet. To make it smaller,
 2. The place's layout in `LAYOUTS` draws walls, rooms, doors and stairs, then furnishes each room.
 3. The result is checked: everything reachable, no blocked doors, no empty rooms. If it fails, the next attempt uses new dice.
 4. Some furniture is swapped for another make of the same size, such as a sofa for a couch or desks for cubicles.
-5. The player starts are spread out by walking distance.
+5. The player starts are spread out by walking distance. Bed and chest markers then move onto their props and overlapping encounters spread out to free squares.
 
 Every choice uses seeded dice, so adding or reordering one changes what old seeds give. Steps 4 and 5 come last and cannot move a wall.
 
@@ -236,8 +238,11 @@ node test.js                 # every place, era and size, 50 seeds each
 node test.js 100 military    # all four facilities at all three sizes
 node test.js 50 factory      # every type, with its stairs climbed and its rails tried
 node test.js 5 cave          # five seeds of one place
+node tools/benchmark.js > /tmp/floors.jsonl  # timed generation and a full map per line
 python3 tools/playtest.py    # plays it in a real browser (about two minutes; needs the server, Playwright and a graphics card)
 ```
+
+To check an optimization, run the benchmark before and after with the same Node version and town checkout. Save each run to a different file and use `cmp` to check for changes. The benchmark covers all sizes and floors for modern places with seeds 0 through 9. It reports generation times for large floors to standard error, excluding JSON export.
 
 The play-test uses `http://localhost:8091/`; give another address as its argument. It:
 

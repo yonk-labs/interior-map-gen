@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "public/index.html"
+        ],
+        "createdAt": "2026-12-31T21:10:40.262Z",
+        "reason": "Codex verified the Surface library link inherits the page’s dark #1c1e1a background. The detector assumes white."
+      }
+    ]
+  }
+}

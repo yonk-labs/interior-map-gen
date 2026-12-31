@@ -71,6 +71,9 @@ async def main():
             for way in ('leave', 'return'):
                 to = await tab.evaluate("(back) => { const e = level.exits.find(e => e.to === (back ? 0 : 1)); return [e.x, e.y]; }", way == 'return')
                 r = await tab.evaluate(WALK, to)
+                if not r.get('changed'):
+                    problems.append(f'{size} {kind}: failed to {way} by the stairs {r}')
+                    break
                 await tab.wait_for_function(READY, timeout=20000); await tab.wait_for_timeout(150)
                 near = await tab.evaluate("(back) => { const w = indoors.where(), s = level.exits.find(e => e.to === (back ? 1 : 0)).stand; return Math.hypot(w.x - s.x - .5, w.z - s.y - .5); }", way == 'return')
                 check(r.get('changed') and r['inWall'] == 0 and near < 0.6, f'{size} {kind}: {way} by the stairs {r} lands {near:.2f} from them')
@@ -243,6 +246,57 @@ async def main():
             check('houses' in await alone.inner_text('body') and 'git clone' in await alone.inner_text('body'), 'without the houses project, the page says what to do')
             await browser.close()
 
+        # A second build shares the first one's unfinished material. A missing file can be retried.
+        async def surfaces():
+            browser, tab = await page()
+            url = f'{URL}?kind=shop&era=modern&size=small&surface=lava&seed=door-12&walk=1'
+            file = '**/library/embers/color.jpg'
+            requested, release = asyncio.Event(), asyncio.Event()
+            async def slow(route):
+                requested.set()
+                await release.wait()
+                await route.continue_()
+            await tab.route(file, slow)
+            await tab.goto(url)
+            await asyncio.wait_for(requested.wait(), 20)
+            await tab.select_option('#light', 'torch')
+            await tab.wait_for_timeout(500)
+            check(await tab.evaluate("!world.group"), 'a later build waits for earlier library textures')
+            release.set()
+            await tab.wait_for_function(READY, timeout=20000)
+            loaded = """() => {
+              let ok = false;
+              world.group?.traverse(o => { if (o.material?.name === 'embers' && o.material.map.image?.width) ok = true; });
+              return ok && built === level;
+            }"""
+            check(await tab.evaluate(loaded), 'library material has its image before display')
+            check(await tab.evaluate("level.seed === indoors.interior({kind:'shop', seed:'door-12'}).seed"), 'a link keeps a text seed')
+            await tab.wait_for_timeout(400)
+            frames = await tab.evaluate('world.renderer.info.render.frame')
+            await tab.keyboard.down('Shift')
+            await tab.wait_for_timeout(250)
+            await tab.keyboard.up('Shift')
+            check(frames == await tab.evaluate('world.renderer.info.render.frame'), 'Shift alone leaves Walk idle')
+            await tab.focus('#seed')
+            await tab.keyboard.press('End')
+            await tab.keyboard.type('wasd')
+            await tab.keyboard.press('Escape')
+            check(await tab.input_value('#seed') == 'door-12wasd' and await tab.is_checked('#walk'), 'Walk leaves text editing keys alone')
+            await tab.locator('#seed').blur()
+            await tab.wait_for_function(READY)
+            check(await tab.evaluate("level.seed === indoors.interior({kind:'shop', seed:'door-12wasd'}).seed"), 'an edited text seed rebuilds the map')
+            await tab.unroute(file)
+            found = len(problems)
+            await tab.route(file, lambda r: r.fulfill(status=404, body=''))
+            await tab.goto(url)
+            await tab.wait_for_function("document.getElementById('info').textContent.includes('embers/color.jpg is missing')", timeout=20000)
+            await tab.unroute(file)
+            await tab.select_option('#light', 'torch')
+            await tab.wait_for_function(READY, timeout=20000)
+            problems[found:] = [x for x in problems[found:] if '404' not in x and 'embers/color.jpg is missing' not in x]
+            check(await tab.evaluate(loaded), 'a failed library texture is fetched again')
+            await browser.close()
+
         # Comic: the grid and a game's own objects show, behind walls too, and slow or failed drawings do not leave black rooms.
         async def comic():
             browser, tab = await page(); url = f'{URL}?kind=shop&name=Grocery&era=modern&size=small&seed=3&art=comic'
@@ -301,7 +355,7 @@ async def main():
             problems[found:] = [x for x in problems[found:] if '404' not in x]; check(len(problems) == found, 'a noir link still opens the place when the town copy is from before noir')
             await browser.close()
 
-        jobs = [controls(), quality(), comic(), noir(), factory(), climb('small', 'victorian', 3, 'Ironworks'), climb('medium', 'modern', 5, 'Assembly'), climb('large', 'seventies', 2, 'Foundry'), climb('large', 'future', 7, 'Workshop'), cross('factory', 'large', 'nineties', 4), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11), stairs('library', 'large', 'victorian', 4), stairs('lab', 'large', 'future', 4),
+        jobs = [controls(), quality(), surfaces(), comic(), noir(), factory(), climb('small', 'victorian', 3, 'Ironworks'), climb('medium', 'modern', 5, 'Assembly'), climb('large', 'seventies', 2, 'Foundry'), climb('large', 'future', 7, 'Workshop'), cross('factory', 'large', 'nineties', 4), stairs('dungeon', 'small', 'castle', 11), stairs('cave', 'medium', 'west', 3), stairs('office', 'large', 'nineties', 3), stairs('hotel', 'large', 'victorian', 3), stairs('home', 'large', 'medieval', 11), stairs('library', 'large', 'victorian', 4), stairs('lab', 'large', 'future', 4),
                 cross('shop', 'small', 'west', 4), cross('shop', 'medium', 'modern', 4, 'Gun Range'), cross('shop', 'large', 'modern', 4, 'Hardware Store'), cross('shop', 'large', 'modern', 4, 'Clothing Store'), cross('shop', 'small', 'comicmedieval', 4, 'Tailor'), cross('office', 'medium', 'comicfuture', 4), cross('home', 'medium', 'cel', 4), cross('shop', 'medium', 'toon', 4, 'Clothing Store'), cross('shop', 'medium', 'comic', 4, 'Record Store'), cross('restaurant', 'large', 'fifties', 2), cross('prison', 'large', 'modern', 4), cross('library', 'small', 'japan', 2), cross('lab', 'small', 'medieval', 1), cross('sewer', 'medium', 'modern', 3), explore('dungeon', 'large', 'medieval', 6)]
         for r in await asyncio.gather(*map(taking_turns, jobs), return_exceptions=True):
             if isinstance(r, Exception): problems.append(f'{type(r).__name__}: {str(r)[:300]}')

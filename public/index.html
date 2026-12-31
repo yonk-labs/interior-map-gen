@@ -10,7 +10,7 @@
   #map { align-self: flex-start; }
   #view3d { flex: 1; min-height: 320px; position: relative; }
   #view3d canvas { position: absolute; max-width: none; }
-  input[type=number] { width: 90px; }
+  #seed { width: 110px; }
   #info b { color: #fff; }
   #cell { min-width: 8em; } #cell::before { content: '\200b'; } /* keeps its place while empty, so naming a cell never moves the view under the mouse */
   a { color: #9fc4e8; }
@@ -43,7 +43,7 @@
     <label><input type="checkbox" id="halftone" checked> Halftone</label>
     <label><input type="checkbox" id="grain"> Film grain</label>
   </span>
-  <label>Seed <input id="seed" type="number" min="0" value="7"></label>
+  <label>Seed <input id="seed" type="text" spellcheck="false" value="7"></label>
   <button id="next">New interior</button>
   <label id="floorBox">Floor <select id="floor"></select></label>
   <label>View <select id="view"><option value="3d">3D</option><option value="map">Map</option><option value="tactical">Tactical</option></select></label>
@@ -157,28 +157,45 @@ function plan(map) {
   if (ink) ctx.putImageData(printed = noir.print(ctx.getImageData(0, 0, map.width, map.height), ink), 0, 0);
 }
 // The map, then what has to stay readable over it: the grid, labels, starts and what can be seen.
-function draw2d() {
-  const map = $('map');
-  map.width = level.width * S; map.height = level.height * S;
+function drawPlan(map) {
   if (printed) ctx.putImageData(printed, 0, 0); else plan(map);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if ($('grid').value) grid2d(map);
   const label = (text, x, y, back = ink ? '#fff' : '#f4ead2', front = '#111') => { ctx.font = 'bold 11px system-ui'; const w = ctx.measureText(text).width + 8; x = Math.max(w / 2, Math.min(map.width - w / 2, x)); ctx.fillStyle = back; ctx.fillRect(x - w / 2, y - 8, w, 15); ctx.fillStyle = front; ctx.fillText(text, x, y); };
   if ($('view').value === 'map') for (const r of level.rooms) if (r.type !== 'corridor') label(title(r.type), (r.x + r.w / 2) * S, (r.y + r.h / 2) * S);
   for (const e of level.exits) label(e.to === 'out' ? 'Way out' : e.up ? 'Up' : 'Down', (e.x + .5) * S, (e.y + .5) * S, ...ink ? ['#000', '#fff'] : ['#9fe0a0']);
   for (const s of level.deck?.stairs || []) label('Up', (s.x + s.w / 2) * S, (s.y + s.h / 2) * S, ...ink ? ['#000', '#fff'] : ['#9fe0a0']);
+}
+
+// Keep the static plan (including grid and signs) while the pointer moves.
+let tactical;
+function draw2d() {
+  const map = $('map'), grid = $('grid').value, isTactical = $('view').value === 'tactical';
+  if (isTactical && tactical?.level === level && tactical.ink === ink && tactical.grid === grid) {
+    ctx.putImageData(tactical.image, 0, 0);
+  } else {
+    map.width = level.width * S; map.height = level.height * S;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    drawPlan(map);
+    tactical = isTactical ? { level, ink, grid, image: ctx.getImageData(0, 0, map.width, map.height) } : null;
+  }
   const players2d = () => {
     ctx.font = `bold ${S * .6}px system-ui`; ctx.lineWidth = 3; ctx.strokeStyle = '#000';
     level.players.slice(0, +$('players').value).forEach(([x, y], i) => { dot(x, y, .5, indoors.COLOURS[i]); ctx.strokeText(i + 1, (x + .5) * S, (y + .5) * S); ctx.fillStyle = '#fff'; ctx.fillText(i + 1, (x + .5) * S, (y + .5) * S); });
     ctx.lineWidth = 1;
   };
-  if ($('view').value !== 'tactical') return players2d();
+  if (!isTactical) return players2d();
+  ctx.font = 'bold 11px system-ui';
 
   if (hover) {
     const [hx, hy] = hover, me = [hx, hy, !!level.deck && $('stand').value === 'deck'], hidden = (x, y, up) => Math.hypot(x - hx, y - hy) > 14 || !indoors.sees(level, me, [x, y, up]);
-    for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) {
-      if (hidden(x, y)) tile(x, y, 'rgba(0,0,0,.6)');
-      if (WALKABLE.has(level.deck?.tiles[y][x])) { ctx.fillStyle = hidden(x, y, true) ? '#1c2226' : '#e4f0f4'; ctx.fillRect(x * S + 5, y * S + 5, S - 10, S - 10); } // who can be seen up there
+    // Shade the whole floor except the visible squares in a radius of 14.
+    ctx.beginPath(); ctx.rect(0, 0, map.width, map.height);
+    for (let y = Math.max(0, hy - 14); y <= Math.min(level.height - 1, hy + 14); y++)
+      for (let x = Math.max(0, hx - 14); x <= Math.min(level.width - 1, hx + 14); x++)
+        if (!hidden(x, y)) ctx.rect(x * S, y * S, S, S);
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fill('evenodd');
+    if (level.deck) for (let y = 0; y < level.height; y++) for (let x = 0; x < level.width; x++) {
+      if (WALKABLE.has(level.deck.tiles[y][x])) { ctx.fillStyle = hidden(x, y, true) ? '#1c2226' : '#e4f0f4'; ctx.fillRect(x * S + 5, y * S + 5, S - 10, S - 10); } // who can be seen up there
     }
     dot(hx, hy, .5, '#fff');
   }
@@ -220,6 +237,7 @@ async function render() {
   const say = text => $('info').replaceChildren(what, ` · ${title(level.kind)}, ${level.size}, ${title(level.era)} · ${text}`);
   say($('view').value === 'tactical' ? `hover to see line of sight${level.deck ? ' · small squares are the catwalks and mezzanine' : ''}` : `${level.width}×${level.height}`);
   if (!is3d) return draw2d();
+  tactical = null;
   try {
     const wanted = level;
     await indoors.noir(ink);
@@ -233,14 +251,14 @@ async function render() {
   }
 }
 function build() {
-  level = indoors.interior({ kind: $('kind').value, size: $('size').value, name: $('name').value, era: $('era').value, art: $('art').value, seed: +$('seed').value, level: +$('floor').value || 0 });
+  level = indoors.interior({ kind: $('kind').value, size: $('size').value, name: $('name').value, era: $('era').value, art: $('art').value, seed: $('seed').value, level: +$('floor').value || 0 });
   $('players').replaceChildren(new Option('Off', 0), ...level.players.map((_, i) => new Option(i + 1, i + 1))); $('players').value = Math.min(crowd, level.players.length);
   Object.assign(level, { surface: $('surface').value, light: $('light').value }); // how it is dressed; the layout stays the same
   // Buildings count up from the ground floor, dungeons and caves count down.
   $('floor').replaceChildren(...Array.from({ length: level.levels }, (_, n) => new Option(level.underground ? `Level ${n + 1}` : n ? `Floor ${n + 1}` : 'Ground', n)));
   $('floor').value = level.level;
   $('floorBox').hidden = level.levels < 2;
-  hover = printed = null;
+  hover = printed = tactical = null;
   render();
 }
 const fresh = () => { cameFrom = undefined; $('floor').value = 0; build(); };
@@ -271,7 +289,7 @@ $('save').onclick = () => {
   a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...level, tileNames: Object.keys(T) })], { type: 'application/json' }));
   a.download = `interior-${level.kind}-${level.size}-${level.era}-${level.seed}-${level.level}.json`;
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
 // ?kind=shop&name=Blacksmith&size=small or ?kind=cave&era=west&seed=3&level=1&surface=lava&light=torch&view=3d&walk=1&grid=hex opens a specific interior.
 const asked = new URLSearchParams(location.search);

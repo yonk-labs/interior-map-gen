@@ -83,6 +83,8 @@ function checkDeck(map, id, reached, size) {
   for (const q of deck.props) for (let x = q.x; x < q.x + q.w; x++) assert.strictEqual(deck.tiles[q.y][x], PIECES[q.piece][2] === 'low' ? T.COVER : T.TREE, `${id}: ${q.piece} up there on the wrong tile`);
   // You look down on the floor from it, and whoever you see can see you.
   const all = [...seen].map(n => [n % W, Math.floor(n / W), true]), floor = [...reached.keys()].map(n => [n % W, Math.floor(n / W)]); let views = 0;
+  const adjacent = all.find(([x, y]) => WALKABLE.has(deck.tiles[y][x + 1]));
+  assert(adjacent && sees(map, adjacent, [adjacent[0] + 1, adjacent[1], true]), id + ': adjacent deck squares');
   for (let k = 0; k < 60; k++) { const a = all[k * 37 % all.length], b = floor[k * 101 % floor.length], v = sees(map, a, b); assert.strictEqual(v, sees(map, b, a), `${id}: sight between levels not mutual`); views += v; }
   assert(views, `${id}: nothing to see from the deck`);
 }
@@ -156,9 +158,16 @@ for (const kind of KINDS.filter(k => k === only)) for (const size of sizes) for 
     for (const [i, [x, y]] of players.entries()) assert(seen.has(y * W + x) && (i === 0 || (tiles[y][x] === T.FLOOR && !spots.some(s => s.x === x && s.y === y) && !props.some(p => ['low', 'tall', 'stairs'].includes(PIECES[p.piece][2]) && x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h))), `${id}: player ${i + 1} stands badly at ${x},${y}`);
     assert(seen.get(players[1][1] * W + players[1][0]) > Math.min(W, H) * 0.5, `${id}: players 1 and 2 are too close`);
     for (const side of ['A', 'B']) { assert.strictEqual(spawns[side].length, 4, `${id}: spawn ${side}`); for (const [x, y] of spawns[side]) assert(seen.has(y * W + x), `${id}: bad spawn`); }
+    const encounters = new Set(players.map(([x, y]) => y * W + x));
     for (const s of spots) {
+      if (s.type === 'bed') assert(props.some(q => q.piece.endsWith('bed') && q.x === s.x && q.y === s.y), id + ': bed marker');
+      if (s.type === 'loot' && ['cave', 'dungeon'].includes(kind))
+        assert(props.some(q => q.piece === 'chest' && q.x === s.x && q.y === s.y), id + ': loot off chest');
+      if (kind === 'prison' && s.type === 'guard') assert(props.some(q => q.piece === 'desk' && Math.abs(q.x - s.x) + Math.abs(q.y - s.y) === 1), id + ': guard away from desk');
       assert(tiles[s.y][s.x] !== T.WALL, `${id}: ${s.type} in a wall`);
       if (['enemy', 'guard', 'keeper', 'shooter'].includes(s.type) || (s.type === 'boss' && map.underground) || s.type === 'loot') {
+        assert(!encounters.has(s.y * W + s.x), id + ': stacked ' + s.type);
+        encounters.add(s.y * W + s.x);
         const under = props.filter(q => ['chest', 'stairsup', 'stairsdown'].includes(q.piece) && s.x >= q.x && s.x < q.x + q.w && s.y >= q.y && s.y < q.y + q.h).map(q => q.piece);
         assert(s.type === 'loot' && under.includes('chest') || seen.has(s.y * W + s.x) && !under.length, `${id}: ${s.type} stuck at ${s.x},${s.y} ${under}`);
       }
@@ -211,7 +220,14 @@ assert.strictEqual(interior({ kind: 'shop', era: 'victorian', name: 'Foundry', s
 for (let seed = 0; seed < 20; seed++) assert(NAMES.factory[interior({ kind: 'factory', era: 'medieval', seed }).era], 'a medieval factory');
 // Sight between levels, on a bare floor with one catwalk two squares wide, a tall crate and a wall.
 {
-  const rows = f => Array.from({ length: 5 }, (_, y) => Array.from({ length: 16 }, (_, x) => x === 15 ? T.WALL : f(x, y))), hall = { tiles: rows(x => x === 9 ? T.TREE : T.FLOOR), deck: { height: 4, tiles: rows(x => x < 2 ? T.BRIDGE : T.FENCE) } }, from = [1, 2, true];
+  const rows = f => Array.from({ length: 5 }, (_, y) => Array.from({ length: 16 }, (_, x) => x === 15 ? T.WALL : f(x, y))), hall = { width: 16, height: 5, tiles: rows(x => x === 9 ? T.TREE : T.FLOOR), deck: { height: 4, tiles: rows(x => x < 2 ? T.BRIDGE : T.FENCE) } }, from = [1, 2, true];
+  const ground = { ...hall, deck: undefined };
+  assert(sees(ground, [1, 2], [8, 2]) && !sees(ground, [1, 2], [10, 2]));
+  assert(sees(hall, [0.5, 1.2, true], [1.9, 3.7, true]));
+  assert(!sees(ground, from, [1, 3]) && !sees(ground, from, [1, 3, true]));
+  for (const [x, y] of [[-1, 2], [16, 2], [2, -1], [2, 5], [NaN, 2], [1, Infinity]]) {
+    for (const up of [false, true]) assert(!sees(hall, from, [x, y, up]) && !sees(hall, [x, y, up], from));
+  }
   assert(!sees(hall, from, [1, 2]) && !sees(hall, from, [2, 2]), 'through the floor you stand on'); assert(sees(hall, from, [5, 2]) && sees(hall, from, [8, 2]), 'down to the floor');
   assert(!sees(hall, from, [10, 2]) && sees(hall, [0, 1, true], [1, 3, true]), 'behind a crate, and along the catwalk'); assert(!sees(hall, [0, 2, true], [2, 2]), 'under the far edge');
 }
@@ -274,6 +290,12 @@ for (const [town, era, art] of [['comic', 'seventies', 'comic'], ['comicmedieval
 }
 // The grid: square numbers are the level's own; hexes cover every open square and join up wherever squares do.
 const { cells, cellAt } = require('./public/grid.js');
+for (const shape of ['hex', 'square']) for (const bad of [NaN, Infinity, -Infinity]) {
+  assert.strictEqual(cellAt({ tiles: [] }, shape, bad, 1), null);
+  assert.strictEqual(cellAt({ tiles: [] }, shape, 1, bad), null);
+}
+// Moving markers onto the furniture must not change existing player starts.
+assert.deepStrictEqual(interior({ kind: 'home', era: 'modern', size: 'medium', seed: 1 }).players[6], [11, 8]);
 for (const kind of KINDS) for (const size of ['small', 'medium']) {
   const map = interior({ kind, size, seed: 3 }), squares = cells(map, 'square'), hexes = cells(map, 'hex'), id = c => `${c.col},${c.row}`, walk = c => WALKABLE.has(map.tiles[Math.floor(c.y)][Math.floor(c.x)]);
   assert(squares.every(c => map.tiles[c.row][c.col] !== T.WALL) && squares.length === map.tiles.flat().filter(v => v !== T.WALL).length, `${kind}: squares do not match the tiles`);
@@ -303,6 +325,11 @@ console.log(`general    ${mix.size} of ${KINDS.reduce((n, k) => n + erasFor(k).l
   assert(interior({ kind: 'nope', era: 'nope', size: 'nope', level: 99 }).tiles); console.warn = warn;
 }
 const { DRAW, STOCK } = require('./public/pieces.js'), { look, SURFACES, LAMPS } = require('./public/looks.js');
+for (const underground of [true, false]) {
+  const glows = [];
+  DRAW.stairsup({ L: look('home', 'modern'), level: { underground }, tube() {}, box(m, c) { if (m === 'glow') glows.push(c); } });
+  assert.strictEqual(glows.at(-1), underground ? '#c8d8e0' : '#fff0cc');
+}
 const library = require('./public/library/library.json'), town = require('fs').readdirSync(__dirname + '/public/textures').join(' ');
 // Every weapon is one we made ourselves: tools/arms.py writes down how, and the converter reads no other weapon models.
 const fs = require('fs'), arms = require('./art-src/arms/made.json'), converter = fs.readFileSync(`${__dirname}/tools/goods.py`, 'utf8');

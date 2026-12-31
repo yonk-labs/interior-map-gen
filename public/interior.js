@@ -166,7 +166,14 @@ function plan(W, H) {
     open = null;
     for (const [i, j] of DIRS) p.keep(x + i, y + j);
   };
-  p.spot = (type, x, y) => p.spots.push({ type, x, y });
+  // x,y reserve the same space for player placement as on older maps. Attach the
+  // marker to the actual bed or chest once all player starts have been chosen.
+  p.anchors = new Map();
+  p.spot = (type, x, y, prop) => {
+    const spot = { type, x, y };
+    p.spots.push(spot);
+    if (prop) p.anchors.set(spot, prop);
+  };
 
   // Everything you can walk to from the start. Stairs and ways out end the walk: you can't be made to cross them.
   p.reach = () => {
@@ -314,13 +321,27 @@ function light(p, o, underground) {
       }
     }
   else {
-    const lit = p.props.filter(q => q.piece === 'campfire').map(q => [q.x, q.y]), cells = [];
+    // A lamp is within seven squares only in its own bucket or a neighbouring one.
+    // Keep the two full shuffles so the order and number of dice rolls stay the same.
+    const cols = Math.ceil(p.W / 7) + 2, buckets = Array.from({ length: cols * (Math.ceil(p.H / 7) + 2) }, () => []);
+    const bucket = (x, y) => (1 + Math.floor(y / 7)) * cols + 1 + Math.floor(x / 7);
+    const add = (x, y) => buckets[bucket(x, y)].push([x, y]);
+    const lit = (x, y, radius) => {
+      const at = bucket(x, y);
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        for (const [a, b] of buckets[at + j * cols + i])
+          if ((a - x) ** 2 + (b - y) ** 2 < radius * radius && litFrom(p.tiles, a, b, x, y)) return true;
+      }
+      return false;
+    };
+    for (const q of p.props) if (q.piece === 'campfire') add(q.x, q.y);
+    const cells = [];
     p.tiles.forEach((row, y) => row.forEach((v, x) => { if (v === t.FLOOR) cells.push([x, y]); }));
     for (const [x, y] of o.shuffle(cells)) {
-      if (lit.some(([a, b]) => Math.hypot(a - x, b - y) < 5.5 && litFrom(p.tiles, a, b, x, y))) continue;
-      for (let turn = 0; turn < 4; turn++) if (p.put('sconce', x, y, turn)) { lit.push([x, y]); break; }
+      if (!DIRS.some(([i, j]) => p.at(x + i, y + j) === t.WALL) || lit(x, y, 5.5)) continue;
+      for (let turn = 0; turn < 4; turn++) if (p.put('sconce', x, y, turn)) { add(x, y); break; }
     }
-    for (const [x, y] of o.shuffle(cells)) if (!lit.some(([a, b]) => Math.hypot(a - x, b - y) < 7 && litFrom(p.tiles, a, b, x, y)) && p.put('campfire', x, y)) lit.push([x, y]); // too far from any wall
+    for (const [x, y] of o.shuffle(cells)) if (!lit(x, y, 7) && p.put('campfire', x, y)) add(x, y); // too far from any wall
   }
 }
 
@@ -757,7 +778,8 @@ const LAYOUTS = {
       if (r.type === 'study') { for (const q of ['desk', 'bookcase', 'bookcase', 'armchair', 'rug', 'cabinet']) p.against(o, r, q); continue; }
       if (r.type === 'bathroom') { for (const q of ['tub', 'toilet', 'sink']) p.against(o, r, q, 'NES'); continue; }
       const big = r === bedroom && !up ? 'bigbed' : o.pick(['bed', 'bigbed']);
-      (p.against(o, r, big, 'N') || p.against(o, r, 'bed', 'NS')) && p.spot('bed', r.x, r.y + 2);
+      const bed = p.against(o, r, big, 'N') || p.against(o, r, 'bed', 'NS');
+      if (bed) p.spot('bed', r.x, r.y + 2, bed);
       for (const q of ['wardrobe', 'chest', 'cabinet', 'rug']) p.against(o, r, q);
     }
     if (up) for (const q of ['bookcase', 'desk', 'armchair', 'chest', 'plant', ...(big ? ['sofa', 'bookcase', 'armchair', 'plant', 'piano'] : [])]) p.against(o, main, q);
@@ -830,8 +852,8 @@ const LAYOUTS = {
       for (let i = 0; i < count; i++) {
         const x = 1 + Math.round(i * wide), w = Math.round((i + 1) * wide) - Math.round(i * wide) - 1, r = p.room('guest room', x, y, w, h), top = y < hy;
         p.door(o.int(x + 1, x + w - 2), doorY);
-        p.against(o, r, w >= 5 ? 'bigbed' : 'bed', top ? 'N' : 'S') || p.against(o, r, 'bed');
-        p.spot('bed', x, y);
+        const bed = p.against(o, r, w >= 5 ? 'bigbed' : 'bed', top ? 'N' : 'S') || p.against(o, r, 'bed');
+        if (bed) p.spot('bed', x, y, bed);
         for (const q of ['wardrobe', 'desk', 'rug', 'chest', 'armchair', 'plant'].slice(0, o.int(3, 6))) p.against(o, r, q);
         decorate(p, o, r);
         n++;
@@ -956,7 +978,8 @@ const LAYOUTS = {
       row(1, 4);
     }
     // The guard's desk stands in the walkway where it can see down the row.
-    if (p.put('desk', W - 4, 6, 3) || p.put('desk', W - 3, 6, 3) || p.put('desk', 1, 6, 1)) p.spot('guard', W - 3, 6);
+    const desk = p.put('desk', W - 4, 6, 3) || p.put('desk', W - 3, 6, 3) || p.put('desk', 1, 6, 1);
+    if (desk) p.spot('guard', desk.x + 1, desk.y);
     for (let n = 0; n < 2; n++) p.put('reception', front.x + 1 + n * 2, fy + 1);
     p.spot('keeper', front.x + 2, fy);
     for (const q of ['rack', 'cabinet', 'bench', 'chest', 'board', 'desk']) p.against(o, front, q);
@@ -1068,7 +1091,13 @@ const LAYOUTS = {
         }
         if (p.props.length === before) return null;
       } else if (r.w >= 8 && r.h >= 7 && set !== 'lab') for (const x of [r.x + 2, r.x + r.w - 3]) for (const y of [r.y + 2, r.y + r.h - 3]) p.put('pillar', x, y);
-      if (r === loot) { for (let n = 0; n < 3; n++) if (p.against(o, r, 'chest')) p.spot('loot', mx, my); p.anywhere(o, r, 'crate'); p.anywhere(o, r, 'bones'); }
+      if (r === loot) {
+        for (let n = 0; n < 3; n++) {
+          const chest = p.against(o, r, 'chest');
+          if (chest) p.spot('loot', mx, my, chest);
+        }
+        p.anywhere(o, r, 'crate'); p.anywhere(o, r, 'bones');
+      }
       if (r === last && deepest) { p.against(o, r, 'throne', 'NEW'); p.spot('boss', mx, my); p.against(o, r, 'chest'); p.anywhere(o, r, 'rug'); for (let n = 0; n < 3; n++) p.anywhere(o, r, 'bones'); }
       for (const q of FILL[r.type] || []) ['coffin', 'altar'].includes(q) ? p.anywhere(o, r, q) : p.against(o, r, q) || p.anywhere(o, r, q);
       if (![entry, loot].includes(r)) p.spot('enemy', mx, my);
@@ -1086,8 +1115,10 @@ const LAYOUTS = {
     }
     // Dead ends are worth walking down, now and then. Something prowls the longer passages.
     for (const n of nodes) if (n.kind === 'maze') {
-      if (n.links.length === 1) { const q = o.pick(['chest', 'chest', 'barrel', 'crate', 'bones', 'rubble', 'rubble']); if (p.anywhere(o, n, q) && q === 'chest') p.spot('loot', n.x, n.y); }
-      else if (o.chance(0.2)) p.anywhere(o, n, rough ? o.pick(['bones', 'rubble', 'rubble']) : 'drain');
+      if (n.links.length === 1) {
+        const prop = p.anywhere(o, n, o.pick(['chest', 'chest', 'barrel', 'crate', 'bones', 'rubble', 'rubble']));
+        if (prop?.piece === 'chest') p.spot('loot', n.x, n.y, prop);
+      } else if (o.chance(0.2)) p.anywhere(o, n, rough ? o.pick(['bones', 'rubble', 'rubble']) : 'drain');
       if (steps.get(n) > 6 && o.chance(0.05)) p.spot('enemy', n.x, n.y);
     }
     return p;
@@ -1128,8 +1159,12 @@ const LAYOUTS = {
         if (type === 'outfall chamber') { p.spot('boss', x + 1, y + 1); for (let n = 0; n < 2; n++) p.against(o, r, 'valve'); }
         const fill = { 'outfall chamber': ['pipe', 'pipe', 'chest', 'pillar', 'pillar', 'bones'], 'pump room': ['machine', 'machine', 'valve', 'valve', 'pipe', 'pipe', 'workbench'], store: ['crate', 'crate', 'barrel', 'cratestack', 'shelf', 'chest'], cistern: ['pillar', 'pillar', 'drain', 'valve'],
           'rat nest': ['bones', 'bones', 'rubble', 'sacks', 'mushrooms', 'mushrooms', 'barrel'], hideout: ['bunk', 'table', 'chair', 'chest', 'campfire', 'crate', 'rug'] }[type];
-        for (const q of fill) p.against(o, r, q) || p.anywhere(o, r, q);
-        if (['store', 'hideout'].includes(type)) p.spot('loot', x + 1, y + 1); else p.spot('enemy', x + 1, y + 1);
+        let chest;
+        for (const q of fill) {
+          const prop = p.against(o, r, q) || p.anywhere(o, r, q);
+          if (q === 'chest') chest = prop;
+        }
+        if (['store', 'hideout'].includes(type)) p.spot('loot', x + 1, y + 1, chest); else p.spot('enemy', x + 1, y + 1);
       };
     });
     const entry = p.rooms.find(r => r.type === 'entrance');
@@ -1164,10 +1199,15 @@ const LAYOUTS = {
     };
     const parts = group();
     if (parts.length === 0 || parts[0].length < 180) return null;
-    for (const cells of parts.slice(1)) {
+    // Only boundary points can be nearest. Use the original components, before
+    // tunnels change their edges, and retain iteration order and hypot tie breaks.
+    const boundary = cells => cells.filter(([x, y]) => DIRS.some(([i, j]) => rock[y + j][x + i]));
+    const edges = parts.map(boundary);
+    for (let k = 1; k < parts.length; k++) {
+      const cells = parts[k];
       if (cells.length < 14) { for (const [x, y] of cells) rock[y][x] = true; continue; }
       let best;
-      for (const a of cells) for (const b of parts[0]) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (!best || d < best.d) best = { a, b, d }; }
+      for (const a of edges[k]) for (const b of edges[0]) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (!best || d < best.d) best = { a, b, d }; }
       let [x, y] = best.a;
       while (x !== best.b[0] || y !== best.b[1]) {
         if (o.chance(0.5) && x !== best.b[0]) x += Math.sign(best.b[0] - x); else if (y !== best.b[1]) y += Math.sign(best.b[1] - y); else x += Math.sign(best.b[0] - x);
@@ -1191,7 +1231,8 @@ const LAYOUTS = {
     const [bx, by] = deep[0];
     p.rooms = [{ type: o.level ? 'deep cavern' : 'cavern', x: 1, y: 1, w: W - 2, h: H - 2 }];
     p.spot(o.level === o.levels - 1 ? 'boss' : 'enemy', bx, by);
-    p.anywhere(o, { x: Math.max(1, bx - 4), y: Math.max(1, by - 4), w: 8, h: 8 }, 'chest', 80) && p.spot('loot', bx, by);
+    const chest = p.anywhere(o, { x: Math.max(1, bx - 4), y: Math.max(1, by - 4), w: 8, h: 8 }, 'chest', 80);
+    if (chest) p.spot('loot', bx, by, chest);
     const old = ['medieval', 'castle', 'japan', 'west', 'victorian'].includes(o.era), camp = o.pick(line.slice(line.length >> 2, line.length >> 1));
     const near4 = { x: camp[0] - 2, y: camp[1] - 2, w: 5, h: 5 };
     for (const q of old ? ['campfire', 'crate', 'sacks', 'barrel'] : ['campfire', 'crate', 'crate', 'machine']) p.anywhere(o, near4, q, 60);
@@ -1417,13 +1458,27 @@ const NEEDS = {
 // Player starts, the way the town lists them: player 1 at the way in, and each after that as far as possible from the
 // ones before, so the first N are well spread for any number of players. Far means on foot, but nobody starts just behind a wall. No dice, so it never moves a seed's map.
 function starts(p, open, n) {
-  const W = p.W, ends = new Set(p.exits.map(e => e.y * W + e.x)), gap = new Map(open.map(c => [c, Infinity])), out = [];
+  const W = p.W, area = W * p.H, passable = new Uint8Array(area);
+  for (let y = 0; y < p.H; y++) for (let x = 0; x < W; x++) passable[y * W + x] = walkable.has(p.tiles[y][x]);
+  for (const e of p.exits) passable[e.y * W + e.x] = 0; // all other edge squares are walls
+  const steps = new Int32Array(area), line = new Int32Array(area), offsets = [W, 1, -W, -1];
+  const gap = new Float64Array(open.length).fill(Infinity), out = [];
   for (let next = p.start; ;) {
     out.push([next.x, next.y]); if (out.length === n) return out;
-    const steps = new Int32Array(W * p.H).fill(-1), line = [next.y * W + next.x]; steps[line[0]] = 0;
-    for (let k = 0; k < line.length; k++) for (const [i, j] of DIRS) { const m = line[k] + j * W + i; if (steps[m] < 0 && !ends.has(m) && walkable.has(p.at(m % W, Math.floor(m / W)))) { steps[m] = steps[line[k]] + 1; line.push(m); } }
-    for (const c of open) gap.set(c, Math.min(gap.get(c), steps[c.y * W + c.x], 2 * Math.hypot(c.x - next.x, c.y - next.y)));
-    next = open.reduce((a, c) => gap.get(c) > gap.get(a) ? c : a);
+    steps.fill(-1);
+    line[0] = next.y * W + next.x; steps[line[0]] = 0;
+    for (let k = 0, end = 1; k < end; k++) for (const offset of offsets) {
+      const m = line[k] + offset;
+      if (passable[m] && steps[m] < 0) { steps[m] = steps[line[k]] + 1; line[end++] = m; }
+    }
+    // Ties go to the first square in the original flood order.
+    let best = 0;
+    for (let i = 0; i < open.length; i++) {
+      const c = open[i];
+      gap[i] = Math.min(gap[i], steps[c.y * W + c.x], 2 * Math.hypot(c.x - next.x, c.y - next.y));
+      if (gap[i] > gap[best]) best = i;
+    }
+    next = open[best];
   }
 }
 
@@ -1440,7 +1495,7 @@ function faults(p, o) {
   for (const e of p.exits) if (p.view(e.stand.x, e.stand.y, e.stand.turn) < 4) bad.push(`view from ${e.to}`);
   const want = [o.level === 0 && 'out', o.level > 0 && o.level - 1, o.level < o.levels - 1 && o.level + 1].filter(v => v !== false);
   for (const to of want) if (!p.exits.some(e => e.to === to)) bad.push(`no way to ${to}`);
-  if (o.kind === 'home' && o.level === 0) for (const q of ['stove', 'table', 'lowtable']) if (q === 'stove' && !p.props.some(z => z.piece === q)) bad.push('no stove');
+  if (o.kind === 'home' && o.level === 0 && !p.props.some(z => z.piece === 'stove')) bad.push('no stove');
   if (o.kind === 'home' && o.level === 0 && !p.props.some(z => ['table', 'lowtable'].includes(z.piece))) bad.push('no table');
   if (o.kind === 'hotel' && o.level === 0 && !p.props.some(z => z.piece === 'reception')) bad.push('no desk');
   if (o.kind === 'hotel' && o.level > 0 && p.guest < 4) bad.push('too few rooms');
@@ -1481,6 +1536,56 @@ const whole = seed => Number.isSafeInteger(Math.trunc(+seed)) && seed !== '' ? M
 // The town's own names for its drawn eras: comic, comicmedieval, comicfuture, cel (its 1980s cartoon, the same city as comic) and toon.
 const drawnEra = era => /^comic/.test(era) ? [era.slice(5) || 'seventies', 'comic'] : era === 'cel' ? ['seventies', 'cel'] : era === 'toon' ? ['modern', 'toon'] : null;
 const STANDING = ['enemy', 'guard', 'keeper', 'shooter'];
+// Reserve spots and place players in the original order. Retry a crowded layout
+// if it cannot fit everyone on distinct, reachable squares.
+function placePlayers(p, kind, size, reached, all) {
+  // Whoever stands, and loot outside a chest, moves off boulders, tables and stairs to the nearest open floor. Chairs and beds keep their spots.
+  const W = p.W, key = c => c.y * W + c.x;
+  const standing = s => STANDING.includes(s.type) || (s.type === 'boss' && UNDERGROUND.includes(kind));
+  const stairs = new Set(), chests = new Set();
+  for (const q of p.props) {
+    if (q.piece === 'chest') chests.add(key(q));
+    if (q.piece === 'stairsup' || q.piece === 'stairsdown')
+      for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) stairs.add(y * W + x);
+  }
+  const free = c => reached.has(key(c)) && p.at(c.x, c.y) !== t.DOOR && !stairs.has(key(c));
+  const clear = all.filter(c => p.at(c.x, c.y) === t.FLOOR && free(c) && !p.exits.some(e => e.x === c.x && e.y === c.y));
+  const move = (s, taken) => {
+    let best, distance = Infinity;
+    for (const c of clear) {
+      if (taken.has(key(c)) || key(c) === key(p.start)) continue;
+      const d = Math.hypot(c.x - s.x, c.y - s.y);
+      if (d < distance) { distance = d; best = c; }
+    }
+    if (!best) return false;
+    s.x = best.x; s.y = best.y;
+    return true;
+  };
+  for (const s of p.spots) if ((standing(s) || (s.type === 'loot' && !chests.has(key(s)))) && !free(s)) {
+    if (!move(s, new Set(p.spots.map(key)))) return null;
+  }
+  // Players stand on open floor: not in a doorway, on furniture, or where someone else is.
+  const taken = new Set(p.spots.map(key));
+  for (const q of p.props) if (!['flat', 'wall', 'ceiling'].includes(PIECES[q.piece][2])) for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) taken.add(y * W + x);
+  const open = clear.filter(c => !taken.has(key(c)) && key(c) !== key(p.start));
+  if (open.length < PLAYERS[size] - 1) return null;
+  const players = starts(p, open, PLAYERS[size]);
+
+  // Leave the boss in place and move any extra occupants, without rolling
+  // more dice or displacing a player. Beds and chests are already solid.
+  for (const [s, prop] of p.anchors) { s.x = prop.x; s.y = prop.y; }
+  const occupied = new Set(players.map(([x, y]) => y * W + x));
+  const reserved = new Set([...occupied, ...p.spots.map(key)]);
+  for (const s of p.spots) {
+    if (occupied.has(key(s)) && (standing(s) || s.type === 'loot')) {
+      if (!move(s, reserved)) return null;
+      reserved.add(key(s));
+    }
+    occupied.add(key(s));
+  }
+  return players;
+}
+
 function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
   seed = whole(seed);
   if (drawnEra(era)) [era, art] = drawnEra(era);
@@ -1521,19 +1626,10 @@ function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
     const reached = p.reach();
     if (p.roomTargets && !p.roomTargets.every(reached.has)) continue;
     const all = reached.line.map(n => ({ x: n % W, y: Math.floor(n / W) })), far = all.filter(c => p.at(c.x, c.y) === t.FLOOR && !p.exits.some(e => e.x === c.x && e.y === c.y)).reduce((a, c) => Math.hypot(c.x - p.start.x, c.y - p.start.y) > Math.hypot(a.x - p.start.x, a.y - p.start.y) ? c : a, p.start);
-    // Whoever stands, and loot outside a chest, moves off boulders, tables and stairs to the nearest open floor. Chairs and beds keep their spots.
-    const on = (s, names) => p.props.some(q => names.includes(q.piece) && s.x >= q.x && s.x < q.x + q.w && s.y >= q.y && s.y < q.y + q.h);
-    const free = new Set(all.filter(c => p.at(c.x, c.y) !== t.DOOR && !on(c, ['stairsup', 'stairsdown'])).map(c => c.y * W + c.x));
-    const clear = all.filter(c => p.at(c.x, c.y) === t.FLOOR && free.has(c.y * W + c.x) && !p.exits.some(e => e.x === c.x && e.y === c.y));
-    for (const s of p.spots) if ((STANDING.includes(s.type) || (s.type === 'boss' && UNDERGROUND.includes(kind)) || (s.type === 'loot' && !on(s, ['chest']))) && !free.has(s.y * W + s.x)) {
-      const taken = new Set(p.spots.map(q => q.y * W + q.x)), to = clear.filter(c => !taken.has(c.y * W + c.x)).reduce((a, c) => Math.hypot(c.x - s.x, c.y - s.y) < Math.hypot(a.x - s.x, a.y - s.y) ? c : a);
-      s.x = to.x; s.y = to.y;
-    }
-    // Players stand on open floor: not in a doorway, on furniture, or where someone else is.
-    const taken = new Set(p.spots.map(s => s.y * W + s.x));
-    for (const q of p.props) if (!['flat', 'wall', 'ceiling'].includes(PIECES[q.piece][2])) for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) taken.add(y * W + x);
+    const players = placePlayers(p, kind, size, reached, all);
+    if (!players) continue;
     return { seed, era, kind, size, name, level, levels, attempt, underground: UNDERGROUND.includes(kind), width: W, height: p.H, tiles: p.tiles, buildings: [], rooms: p.rooms, props: p.props, exits: p.exits, spots: p.spots, start: p.start,
-      spawns: { A: near(p.start, 4), B: near(far, 4) }, players: starts(p, clear.filter(c => !taken.has(c.y * W + c.x)), PLAYERS[size]), ...(p.deck && { deck: p.deck }), ...(ARTS.indexOf(art) > 0 && { art }) };
+      spawns: { A: near(p.start, 4), B: near(far, 4) }, players, ...(p.deck && { deck: p.deck }), ...(ARTS.indexOf(art) > 0 && { art }) };
   }
   throw new Error(`no layout for ${kind}/${era}/${seed}/${level}`);
 }
@@ -1542,7 +1638,13 @@ function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
 // the line slopes: walls stop it, so does tall furniture in its way, and so does the deck itself where the line passes through its floor.
 const EYES = 1.3, TALL = 2.4;
 function sees(map, a, b) {
-  const { deck } = map; if (!a[2] === !b[2]) return sight(a[2] ? { tiles: deck.tiles } : map, a[0], a[1], b[0], b[1]);
+  const { deck, width, height } = map;
+  if ((a[2] || b[2]) && !deck) return false;
+  for (const [x, y] of [a, b]) if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x >= width || y < 0 || y >= height) return false;
+  // Use the containing squares, including with older town copies that expect integers.
+  if (!Number.isInteger(a[0]) || !Number.isInteger(a[1])) a = [Math.floor(a[0]), Math.floor(a[1]), a[2]];
+  if (!Number.isInteger(b[0]) || !Number.isInteger(b[1])) b = [Math.floor(b[0]), Math.floor(b[1]), b[2]];
+  if (!!a[2] === !!b[2]) return sight(a[2] ? { tiles: deck.tiles, width, height } : map, a[0], a[1], b[0], b[1]);
   const [up, low] = a[2] ? [a, b] : [b, a], dx = low[0] - up[0], dy = low[1] - up[1], steps = Math.ceil(Math.hypot(dx, dy) * 4);
   for (let n = 1; n < steps; n++) {
     const f = n / steps, h = deck.height * (1 - f) + EYES, x = Math.floor(up[0] + 0.5 + dx * f), y = Math.floor(up[1] + 0.5 + dy * f), above = h > deck.height, v = (above ? deck : map).tiles[y][x];

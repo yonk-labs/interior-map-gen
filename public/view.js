@@ -218,7 +218,7 @@ function bake(THREE, group, light) {
 // Materials for indoors: the library's surfaces, and copies of the town's own. All of them take their light from the
 // stored lamps, through the same shading three.js uses for real lights, so bumps, gloss and metal respond to it.
 // Source: https://github.com/mrdoob/three.js/blob/r188/src/renderers/shaders/ShaderChunk/lights_fragment_begin.glsl.js
-const surfaces = new Map(), pending = [];
+const surfaces = new Map(), pending = new WeakMap();
 let plain = false; // medium and low quality: colour textures only
 let comic, coming, inked = false; // comic.js, loaded when first asked for, and whether this level is drawn: comic, cel or toon
 let print = null; // the noir style, over any art
@@ -250,10 +250,10 @@ function getSurface(name) {
   const { THREE, materials, renderer } = world;
   let made;
   if (stock[name]) {
-    const options = stock[name][4] || {}, loader = new THREE.TextureLoader();
+    const options = stock[name][4] || {}, loader = new THREE.TextureLoader(), files = [];
     const texture = (file, colour) => {
       let t;
-      pending.push(new Promise((done, fail) => { t = loader.load(`library/${name}/${file}.jpg`, done, undefined, () => fail(new Error(`library/${name}/${file}.jpg is missing`))); }));
+      files.push(new Promise((done, fail) => { t = loader.load(`library/${name}/${file}.jpg`, done, undefined, () => fail(new Error(`library/${name}/${file}.jpg is missing`))); }));
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
       if (colour) t.colorSpace = THREE.SRGBColorSpace;
       return t;
@@ -262,6 +262,13 @@ function getSurface(name) {
     made = plain ? new THREE.MeshStandardMaterial({ map: texture('color', true), roughness: 0.85, vertexColors: true, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map: texture('color', true), normalMap: texture('normal'), aoMap: orm, roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: options.metal ? 1 : 0, vertexColors: true, side: THREE.DoubleSide });
     if (options.glow) Object.assign(made, { emissiveMap: texture('glow', true), emissive: new THREE.Color('#ffffff'), emissiveIntensity: options.glow });
     lampLit(made);
+    // Every build using this material waits for the same files, even on a cache hit.
+    pending.set(made, Promise.all(files).catch(error => {
+      surfaces.delete(id);
+      for (const t of [made.map, made.normalMap, made.aoMap, made.emissiveMap]) t?.dispose();
+      made.dispose();
+      throw error;
+    }));
   } else {
     if (!materials.has(name)) throw new Error(`no surface called ${name}`);
     made = materials.get(name).clone();
@@ -657,8 +664,17 @@ async function show(el, map, own) {
     });
     group.add(mesh);
   }
-  await Promise.all([...pending.splice(0), drawn && comic.ready()]);
-  if (turn !== latest) return group.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); // a newer interior was asked for meanwhile
+  const waiting = new Set();
+  group.traverse(o => { if (pending.has(o.material)) waiting.add(pending.get(o.material)); });
+  if (drawn) waiting.add(comic.ready());
+  const discard = () => group.traverse(o => { if (o.isMesh) o.geometry.dispose(); o.dispose?.(); });
+  try { await Promise.all(waiting); }
+  catch (error) {
+    discard();
+    if (turn === latest) throw error;
+    return;
+  }
+  if (turn !== latest) return discard(); // a newer interior was asked for meanwhile
 
   if (world.group) { scene.remove(world.group); world.group.traverse(o => { if (o.isMesh) o.geometry.dispose(); o.dispose?.(); }); }
   doors = leaves;

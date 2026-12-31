@@ -132,7 +132,9 @@ A factory has a second layer over the same squares. `tiles` is the ground floor 
 
 A `patient` spot marks the first square of a ward bed. Use the matching `hospitalbed` prop's dimensions and turn to position a character.
 
-`customer`, `worker`, `prisoner`, `bed` and the `boss` of an office, library or lab are often on a chair, sofa or bed: seat the character there. `loot` can be in a chest. Those squares hold furniture, so they are not open floor.
+A home or hotel `bed` spot marks the top-left square of the bed, including furniture variants. Match its coordinates to the prop and use the prop's dimensions and turn.
+
+`customer`, `worker`, `prisoner` and the `boss` of an office, library or lab are often on a chair, sofa or bed. Seat the character there. Dungeon and cave `loot` marks the chest itself. Elsewhere loot can also be on open floor.
 
 ## Furniture
 
@@ -154,6 +156,7 @@ New makes get added over time, such as a `couch` where there was a `sofa`. For a
 - Every open square can be reached from `start`, and so can every exit.
 - Dungeon passages stay clear through the first step inside each room or cavern. You can walk between its entrances without leaving the room or taking stairs.
 - Whoever stands is on open floor you can reach: enemies, guards, keepers, shooters, and the boss of a dungeon, sewer or cave. Loot is on open floor or in a chest, never on stairs.
+- Those standing characters and loot each have their own square, separate from player starts on the same layer.
 - Every square of a factory's catwalks can be reached by its stairs, and there are at least two flights.
 - Furniture never overlaps, and the eight spawn squares are open.
 - The player starts are different squares of open floor, with no furniture and nobody else on them. Player 1 is on `start`.
