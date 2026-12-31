@@ -423,8 +423,8 @@ function decking(map, L, B, upper) {
   for (const x of [1.14, W - 1.14]) upper.box(...steel, x, 6.66, map.height / 2, 0.28, 0.24, map.height - 2); // what the crane runs on
 }
 
-const barred = (map, x, y) => indoors.DIRS.some(([i, j]) => map.tiles[y + j]?.[x + i] === T.FENCE);
-const acrossX = (map, x, y) => [map.tiles[y][x - 1], map.tiles[y][x + 1]].every(v => v === T.WALL || v === T.FENCE || v === T.DOOR);
+const barred = (map, x, y) => indoors.doorFrame(map, x, y).kind === 'bars';
+const acrossX = (map, x, y) => indoors.doorFrame(map, x, y).axis === 'x';
 // Prison bars: iron, a timber lattice, or beams of light. Over a door only the part above it.
 function bars(map, L, base, upper, x, y) {
   const wide = acrossX(map, x, y), door = map.tiles[y][x] === T.DOOR, H = L.height, wood = map.era === 'japan', beam = map.era === 'future';
@@ -625,8 +625,8 @@ async function show(el, map, own) {
     const kinds = {};
     map.tiles.forEach((row, y) => row.forEach((v, x) => {
       if (v !== T.DOOR) return;
-      const out = map.exits.some(e => e.x === x && e.y === y), kind = out ? 'out' : barred(map, x, y) ? 'bars' : 'plain';
-      (kinds[kind] ||= []).push({ x, y, wide: acrossX(map, x, y), shut: out });
+      const { kind, axis } = indoors.doorFrame(map, x, y);
+      (kinds[kind] ||= []).push({ x, y, wide: axis === 'x', shut: kind === 'out' });
     }));
     for (const [kind, list] of Object.entries(kinds)) {
       const B = builder(THREE, surface);

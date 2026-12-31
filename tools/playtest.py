@@ -1,7 +1,7 @@
 """Plays the generator in a real browser, with real key presses: python3 tools/playtest.py [http://127.0.0.1:8091/]
 Needs `python3 -m http.server 8091 --directory public` and the Python playwright package.
 Uses the graphics card; without one the walks run out of time, because a slow frame also means a slow step."""
-import asyncio, sys
+import asyncio, json, sys
 from playwright.async_api import async_playwright
 
 URL = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8091/'
@@ -140,6 +140,17 @@ async def main():
         async def controls():
             browser, tab = await page()
             await tab.goto(f'{URL}?kind=home&size=medium&era=modern&seed=3'); await tab.wait_for_function(READY, timeout=20000)
+            await tab.evaluate("""() => {
+              window.exitCalls = [];
+              const start = name => indoors.walk(level, true, $('view3d'), undefined, {
+                out: exit => exitCalls.push([name, exit.to]), leave() {}, floor() {}
+              });
+              start('first'); start('second');
+            }""")
+            await tab.keyboard.press('e')
+            check(await tab.evaluate('exitCalls') == [['second', 'out']], 'E uses the latest outside exit callback once from the entry square')
+            await tab.evaluate("render()")
+            check(not await tab.evaluate('indoors.useExit()'), 'the exit action is inactive outside Walk')
             camera = "[...world.camera.position.toArray(), ...world.controls.target.toArray(), world.camera.fov].map(v => +v.toFixed(3)).join()"
             await tab.mouse.move(350, 300); await tab.mouse.wheel(0, -300); await tab.wait_for_timeout(300)
             before = await tab.evaluate(camera)
@@ -213,6 +224,31 @@ async def main():
             await tab.mouse.move(*box); check(await tab.evaluate("!!hover"), 'tactical hover shows line of sight')
             async with tab.expect_download() as got: await tab.click('#save')
             check((await got.value).suggested_filename.endswith('.json'), 'Export JSON downloads a file')
+            single = json.loads((await (await got.value).path()).read_text())
+            check('navigation' not in single and single['tileNames'][5] == 'DOOR', 'the single floor download keeps its original fields')
+            await tab.goto(f'{URL}?kind=factory&size=medium&era=modern&seed=7&view=tactical&inspect=1')
+            check(await tab.evaluate("""() => {
+              const { x, y, z } = indoors.arrive(level);
+              return indoors.R > 0 && !indoors.solid(level, Math.floor(x), Math.floor(z)) &&
+                !indoors.blocked(level, x, z, y) && indoors.footing(level, x, z, y) === 0;
+            }"""), 'browser collision helpers agree at arrival')
+            guard = await tab.evaluate("indoors.navigation(level).spots.find(s => s.up && s.type === 'guard')")
+            plan = tab.locator('#map')
+            previous = await plan.screenshot()
+            await tab.select_option('#goal', guard['id'])
+            check((await tab.inner_text('#steps')).startswith(f"{guard['distance']} moves") and 'catwalk' in await tab.inner_text('#steps') and previous != await plan.screenshot(), 'Routes draws the path to a catwalk guard and reports its length')
+            await tab.select_option('#stand', 'deck')
+            await plan.click(position={'x': 6, 'y': 6})
+            check('No route' in await tab.inner_text('#steps'), 'a click on a wall clears the route')
+            await tab.uncheck('#inspect')
+            check(not await tab.is_visible('#goal'), 'Routes switches off')
+            await tab.goto(f'{URL}?kind=hotel&size=large&seed=door-12&level=1&surface=lava&view=map&inspect=1')
+            async with tab.expect_download() as got: await tab.click('#game')
+            game = json.loads((await (await got.value).path()).read_text())
+            floor = await tab.evaluate('level')
+            check(game['version'] == 1 and len(game['floors']) == floor['levels'] > 1 and
+                  all(m['level'] == n and m['navigation']['areas'] and m['surface'] == 'lava' for n, m in enumerate(game['floors'])) and
+                  all(game['floors'][1][k] == v for k, v in floor.items()), 'Export all floors includes the current floor, every other floor and navigation')
             await browser.close()
 
         async def quality():

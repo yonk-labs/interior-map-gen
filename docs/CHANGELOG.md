@@ -1,5 +1,34 @@
 # Interior generator changes
 
+## 2026-12-31 · Routes, game integration and all-floor downloads
+
+[Open the factory route example](https://yonk.dev/interior-map-gen/?kind=factory&size=medium&era=modern&seed=7&view=tactical&inspect=1). Choose **Guard · 7, 3 · Catwalk**. The 59 moves from player 1 include a climb onto the catwalk. The floor section is cyan and the climb and upper section are gold.
+
+### Using the generator
+
+- Turn on **Routes** in Map or Tactical to see people and item markers. Choose a marker or exit from the menu or click a square. In factories, **Click on** lets you choose the layer. A green ring marks a reachable selection, a red ring an unreachable one. Turning Routes off restores Tactical sight lines and team markers.
+- A bed, seat or chest can occupy a solid square. The route ends at a reachable square beside the object. The status reports the move count and destination coordinates. If all adjacent squares are blocked, the marker stays visible and the viewer explains why there is no route.
+- **Export all floors** saves a versioned JSON file containing every level, including the selected surface and light, plus navigation data. It works even when the selected floor is upstairs and the seed chose some of the settings. **Export JSON** retains the original one-floor format and file naming.
+
+### Using the game API
+
+- `path(map, from, to, options)` finds shortest routes with four-way movement. A factory's two stair lanes work in both directions. Crossing a flight costs one move. Exits can be destinations and cannot serve as shortcuts. A game can supply `blocked(x, y, up)` to account for a locked door or an occupied square.
+- `navigation(map)` describes the connected parts of each room, including unnamed connecting passages and door nodes. It gives each area links and a shortest walking distance from player 1. An interior door can be closed in the graph by excluding its node. The renderer and exporter use the same door kind and frame orientation.
+- The data includes IDs for rooms, areas, doors, exits, steel stair flights, props and spots. Props list reachable approaches. Spots identify their furniture where applicable and give a target and distance. A missing approach produces a null target and distance.
+- `bundle(options)` creates the same all-floor data as the new download. In browsers, load `navigation.js` after `interior.js` for these three calls. Node consumers should keep both files and require `interior.js` as before.
+- Browser games can reuse Walk's `solid`, `blocked`, `footing`, `arrive` and radius `R`. Walk accepts updated callbacks when the host changes screens. The optional `out(exit)` handler fires on **E** or `useExit()` at ground height beside the outside exit. The game supplies the outside scene.
+
+### Compatibility and verification
+
+The generator still returns a single plain floor. Navigation is calculated on request. Routes use square tiles even with the hex overlay and cover one floor including its catwalk. Continue across floors using the exit and arrival records. IDs are local to a place and can change with its layout. For a saved game, persist the exported levels alongside the game's own location ID.
+
+- The full generator suite passed on 33,969 maps. The new Node tests cover invalid endpoints, blocked cells, exits, stairs, reciprocal graph links, interaction targets, IDs and JSON round trips. They also run in the Pages workflow.
+- The benchmark produced byte-identical single-floor output to `f34831e` on 611 floors. The navigation audit found no duplicate IDs within a floor or unreachable area nodes. Of the sampled markers, 252 people and one loot marker lacked a reachable approach. Those positions are preserved.
+- A separate check followed 24,000 routes from player 1 across that sample, including 832 exits and 23,168 reachable markers. Each route used walkable squares and valid stair transitions. The graph check reached all 15,586 area nodes and confirmed reciprocal links.
+- All 171 browser checks passed, including Routes, both downloads, collision helpers and the latest outside exit callback.
+
+See the [guidebook](GUIDE.md#routes), [API examples](DEVELOPERS.md#routes-and-interactions) and [file format](MAP-FORMAT.md#navigation-and-all-floor-exports).
+
 ## 2026-12-31 · Map markers, visibility and generation speed
 
 Games can keep using the same API and exported map format. The main visible change for an existing seed is where some people and items appear. Large maps also generate faster, and the Tactical view does less work as the pointer moves.

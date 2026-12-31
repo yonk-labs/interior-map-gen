@@ -195,6 +195,7 @@ for (const kind of ['home', 'hotel', 'office'].filter(k => k === only)) for (let
   }
 }
 if (only !== 'general') return;
+require('./tools/navigation-test.js');
 // Nothing asked for: the seed picks, and picks widely. Nonsense is ignored rather than crashing.
 const mix = new Set(Array.from({ length: 400 }, (_, seed) => { const m = interior({ seed }); return m.kind + m.era; }));
 assert(mix.size > 80, `random picks only ${mix.size} of ${KINDS.reduce((n, k) => n + erasFor(k).length, 0)}`);

@@ -28,6 +28,7 @@ To reach your own copy from a phone on the same network, use the computer's addr
 | Seed | A number or text such as `door-12` | Which interior you get |
 | Floor | One entry per floor | Buildings count up, dungeons and caves count down |
 | View | 3D, Map, Tactical | How you look at it |
+| Routes | Map or Tactical | Trace a path from player 1 to a square, person, item or exit |
 | Quality | Auto, High, Medium, Low | How much detail 3D draws |
 | Grid | Off, Squares, Hexes | Numbered cells |
 | Players | Off, or 1 up to what the size supports | Shows the numbered starts |
@@ -247,6 +248,14 @@ Any surface goes with any light, place, era and art style. The **Surface library
 - **Map:** the level from above, with room names, stairs and the way out.
 - **Tactical:** starting squares for teams A and B. Hover over a square to darken everything it cannot see. In a [factory](#factory) you can also look from the catwalks.
 
+### Routes
+
+Open [this factory](https://yonk.dev/interior-map-gen/?kind=factory&size=medium&era=modern&seed=7&view=tactical&inspect=1) and choose **Guard · 7, 3 · Catwalk**. The 59-move route starts at player 1. Cyan shows the ground, gold shows the stairs and catwalk. Each flight counts as one move.
+
+- Turn on **Routes** in Map or Tactical. Choose an exit, person or item from the list, or click a square. When two layers overlap, use **Click on** to choose one.
+- A green ring marks the selection. For a bed, seat or chest, the line stops where a player can stand beside it. Red means there is no route.
+- Routes follow square tiles even when the hex grid is visible. Turn Routes off to return to Tactical sight lines and team starts.
+
 ## Walking
 
 | | Computer | Phone or tablet |
@@ -328,6 +337,7 @@ Every control works in the address, so a link opens an exact interior:
 | `surface` | `lava stone sandstone canyon marble obsidian jade ice overgrown rusted derelict` |
 | `light` | `torch candle lantern paper gas bulb fluorescent worklight daylight moonlight neon lava crystal toxic arcane alarm` |
 | `view` | `3d map tactical` |
+| `inspect` | `1` enables Routes in Map or Tactical |
 | `stand` | `floor deck`: where the tactical view of a factory looks from |
 | `quality` | `auto high medium low` |
 | `grid` | `square hex` |
@@ -338,7 +348,7 @@ The aliases `comic`, `comicmedieval`, `comicjapan`, `comicfuture`, `cel` and `to
 
 ## Export
 
-**Export JSON** saves the floor you are looking at. Choose another **Floor** and export again for the rest. [Level format](MAP-FORMAT.md) explains what is in the file.
+**Export JSON** saves the floor you are looking at. **Export all floors** saves a single file with every floor, navigation data, doors, encounter IDs and interaction squares. [Level format](MAP-FORMAT.md) explains what is in the file.
 
 ## Troubleshooting
 
@@ -352,6 +362,6 @@ The aliases `comic`, `comicmedieval`, `comicjapan`, `comicfuture`, `cel` and `to
 
 ## Limits
 
-- Town doors do not lead here yet, and the way out does not lead back.
+- The standalone viewer has no outside scene. Games can connect their own [outside exit action](DEVELOPERS.md#collision-and-outside-exits).
 - Lamps are fixed when the level is built: they cannot flicker or be switched off.
 - Nobody is home: levels mark where people and enemies belong, and the game puts them there.

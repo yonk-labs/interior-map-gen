@@ -25,7 +25,9 @@
     const s = (from !== undefined && map.exits.find(e => e.to === from)?.stand) || map.start;
     return { x: s.x + 0.5, z: s.y + 0.5, yaw: s.turn * Math.PI / 2, y: 0 };
   }
-  if (typeof module !== 'undefined') { module.exports = { solid, blocked, footing, arrive, R }; return; }
+  const collision = { solid, blocked, footing, arrive, R };
+  if (typeof module !== 'undefined') { module.exports = collision; return; }
+  Object.assign(window.indoors, collision);
 
   const keys = new Set(), MOVES = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
   let map, el, at, on = false, saved, pitch = 0, last = 0, hooks, busy = false;
@@ -60,10 +62,21 @@
     requestAnimationFrame(step);
   }
 
+  // The outside door is solid. Leave deliberately from the square beside it.
+  indoors.useExit = () => {
+    if (!live() || at.y !== 0 || !hooks?.out) return false;
+    const exit = map.exits.find(e => e.to === 'out' &&
+      Math.abs(e.x - Math.floor(at.x)) + Math.abs(e.y - Math.floor(at.z)) === 1);
+    if (!exit) return false;
+    hooks.out(exit);
+    return true;
+  };
+
   function hook() {
     addEventListener('keydown', e => {
       const k = e.key.toLowerCase();
       if (!on || el.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable || /^(SELECT|TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+      if (k === 'e' && !e.repeat && indoors.useExit()) return e.preventDefault();
       if (k === 'escape') return hooks.leave();
       if (!MOVES.includes(k)) return;
       e.preventDefault();
@@ -113,7 +126,8 @@
 
   // Call after every 3D build. `from` is the floor you came from. Leaving puts the overhead camera back where it was.
   indoors.walk = (nextMap, walking, element, from, callbacks) => {
-    if (!hooks) { hooks = callbacks; el = element; hook(); }
+    if (!el) { el = element; hook(); }
+    if (callbacks) hooks = callbacks;
     const { camera, controls } = world;
     if (map && ['kind', 'name', 'era', 'size', 'seed', 'level'].some(k => map[k] !== nextMap[k])) at = null; // the same place in new colours: stay put
     map = nextMap; busy = false;

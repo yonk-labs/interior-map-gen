@@ -2,7 +2,7 @@
 
 What `indoors.interior()` returns and **Export JSON** saves: one floor of one place, as plain data. It is the town's map format (`houses/docs/MAP-FORMAT.md`) with rooms, furniture, exits and player starts added.
 
-**On this page:** [Fields](#fields) · [Tiles](#tiles) · [Exits and stairs](#exits-and-stairs) · [Catwalks](#catwalks) · [Player starts](#player-starts) · [Rooms and spots](#rooms-and-spots) · [Furniture](#furniture) · [What is always true](#what-is-always-true) · [Hex games](#hex-games)
+**On this page:** [Fields](#fields) · [Navigation](#navigation-and-all-floor-exports) · [Tiles](#tiles) · [Exits and stairs](#exits-and-stairs) · [Catwalks](#catwalks) · [Player starts](#player-starts) · [Rooms and spots](#rooms-and-spots) · [Furniture](#furniture) · [What is always true](#what-is-always-true) · [Hex games](#hex-games)
 
 ```json
 {
@@ -26,7 +26,7 @@ What `indoors.interior()` returns and **Export JSON** saves: one floor of one pl
 |---|---|
 | `seed` | The whole number used. Text given as a seed is turned into one |
 | `kind`, `name`, `era`, `size` | What was asked for, or what the seed picked |
-| `level`, `levels` | This floor, from 0, and how many there are. Each floor is its own map: ask for them one at a time |
+| `level`, `levels` | This floor, from 0, and how many there are. Each floor is its own map |
 | `underground` | `true` for dungeon, sewer and cave |
 | `width`, `height` | In squares |
 | `tiles` | `tiles[y][x]`, tile numbers below |
@@ -45,6 +45,24 @@ What `indoors.interior()` returns and **Export JSON** saves: one floor of one pl
 | `tileNames` | Only in exports: the name of each tile number |
 
 `turn` is 0 for facing down the map (towards larger y), 1 right, 2 up, 3 left.
+
+## Navigation and all-floor exports
+
+**Export all floors** and `indoors.bundle(options)` produce a JSON object with `format: "indoors"`, `version: 1`, one `tileNames` array and `floors` ordered from level 0. Each floor contains the usual map fields plus `navigation`. **Export JSON** still saves one floor with its own `tileNames` and no navigation data.
+
+Call `indoors.navigation(map)` to derive that same data from a single generated floor. It returns `version: 1` and the following arrays. Each record has an `id`. Store references as opaque strings scoped to the saved place. IDs include the floor and layer and use position and distinguishing properties such as piece and turn. They repeat for the same layout across art styles. They can change when the layout or furniture changes. Use your own location ID to distinguish different buildings.
+
+| Array | Meaning |
+|---|---|
+| `rooms` | The original room rectangles with their `areas` IDs and shortest walking `distance`. Overlapping squares belong to the smallest rectangle, with the first winning ties |
+| `areas` | One node per contiguous walkable part of a room, unnamed passage, interior door or deck. `room` and `door` are IDs or null. `up` marks the deck. `entry` is a nearest square. `links` lists adjoining area IDs in both directions, including stair connections |
+| `doors` | One per door tile. `kind` is `plain`, `bars` or `out`. The frame runs along `axis` x or y. `areas` lists adjacent areas. An inside door has its own node between them |
+| `exits` | Original exits with the arrival `area` at `stand` and a `door` ID if applicable. The original `up` means travel direction. All exit squares are at ground height. Exits are endpoints and stay outside the area graph |
+| `stairs` | Steel flights with both usable `lanes`, each containing a `foot` and `head` coordinate pair across the two layers. Floor changes use `exits` instead |
+| `props` | Both layers' furniture with `up`, piece `class` and reachable `approaches` ordered by distance. These are walkable squares on or directly beside the footprint |
+| `spots` | Both layers' markers with `up`, `room` and supporting `prop` IDs where applicable. Route to `target`, the marker's square or the nearest usable approach to its furniture. An enclosed chair or chest can have a null target |
+
+Coordinates are `[x, y]` on the floor and `[x, y, true]` on a catwalk. Distances count moves from player 1, including one move per steel flight. A missing destination or distance is `null`. A room can have multiple nodes, and travel through unnamed passages counts too. Use [pathfinding](DEVELOPERS.md#routes-and-interactions) for exact movement costs between arbitrary squares.
 
 ## Tiles
 

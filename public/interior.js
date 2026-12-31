@@ -1654,6 +1654,14 @@ function sees(map, a, b) {
   return steps > 0;
 }
 
-const api = { interior, sees, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, ARTS, drawnEra, period, trade, DIRS };
-if (node) module.exports = api; else window.indoors = api;
+// The renderer and game metadata use the same door kinds and wall direction.
+function doorFrame(map, x, y) {
+  const out = map.exits.some(e => e.x === x && e.y === y && e.to === 'out');
+  const bars = DIRS.some(([i, j]) => map.tiles[y + j]?.[x + i] === t.FENCE);
+  const wide = [map.tiles[y][x - 1], map.tiles[y][x + 1]].every(v => v === t.WALL || v === t.FENCE || v === t.DOOR);
+  return { kind: out ? 'out' : bars ? 'bars' : 'plain', axis: wide ? 'x' : 'y' };
+}
+
+const api = { interior, sees, doorFrame, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, ARTS, drawnEra, period, trade, DIRS };
+if (node) module.exports = Object.assign(api, require('./navigation.js')(api, G)); else window.indoors = api;
 })();

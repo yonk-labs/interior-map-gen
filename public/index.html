@@ -8,6 +8,9 @@
   nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
   canvas { display: block; max-width: 100%; }
   #map { align-self: flex-start; }
+  #routes { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 10px; }
+  #routes:not([hidden]) + #map { cursor: crosshair; }
+  #steps { color: #b8f5ff; }
   #view3d { flex: 1; min-height: 320px; position: relative; }
   #view3d canvas { position: absolute; max-width: none; }
   #seed { width: 110px; }
@@ -47,16 +50,23 @@
   <button id="next">New interior</button>
   <label id="floorBox">Floor <select id="floor"></select></label>
   <label>View <select id="view"><option value="3d">3D</option><option value="map">Map</option><option value="tactical">Tactical</option></select></label>
-  <label id="standBox">Look from <select id="stand"><option value="floor">Floor</option><option value="deck">Catwalk</option></select></label>
+  <label id="inspectBox"><input id="inspect" type="checkbox"> Routes</label>
+  <label id="standBox"><span id="standLabel">Look from</span> <select id="stand"><option value="floor">Floor</option><option value="deck">Catwalk</option></select></label>
   <label>Quality <select id="quality"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
   <label>Grid <select id="grid"><option value="">Off</option><option value="square">Squares</option><option value="hex">Hexes</option></select></label>
   <label>Players <select id="players"><option value="0">Off</option></select></label>
   <label id="walkBox"><input id="walk" type="checkbox"> Walk</label>
   <button id="save">Export JSON</button>
+  <button id="game" title="All floors, including navigation and interaction data">Export all floors</button>
   <a href="library.html">Surface library</a>
   <span id="info" role="status"></span>
   <span id="cell"></span>
 </nav>
+<div id="routes" hidden>
+  <label>From player 1 to <select id="goal"></select></label>
+  <span>Choose a destination or click a square. Dots mark people and items.</span>
+  <span id="steps" role="status"></span>
+</div>
 <canvas id="map" aria-label="Top-down interior map" hidden></canvas>
 <div id="view3d" aria-label="3D interior. Drag to orbit, right-drag to pan, scroll to zoom."></div>
 <script type="importmap">
@@ -73,6 +83,7 @@
 <script src="houses/view3d.js"></script>
 <script src="houses/noir.js"></script>
 <script src="interior.js"></script>
+<script src="navigation.js"></script>
 <script src="looks.js"></script>
 <script src="grid.js"></script>
 <script src="pieces.js"></script>
@@ -166,6 +177,55 @@ function drawPlan(map) {
   for (const s of level.deck?.stairs || []) label('Up', (s.x + s.w / 2) * S, (s.y + s.h / 2) * S, ...ink ? ['#000', '#fff'] : ['#9fe0a0']);
 }
 
+// Compute inspection data only when requested. Keep the route out of the cached plan.
+let inspection, route, selected;
+function destinations() {
+  const { exits, spots } = indoors.navigation(level);
+  inspection = [
+    ...exits.map(e => ({ ...e, up: false, type: e.to === 'out' ? 'Way out' : e.up ? 'Up' : 'Down', target: [e.x, e.y] })),
+    ...spots
+  ];
+  $('goal').replaceChildren(new Option('Pick on map', ''), ...inspection.map(s =>
+    new Option(`${title(s.type)} · ${s.x}, ${s.y}${s.up ? ' · Catwalk' : ''}`, s.id)));
+}
+function trace(s) {
+  selected = s;
+  $('goal').value = s.id || '';
+  route = s.target && indoors.path(level, level.players[0], s.target);
+  const steps = route && route.length - 1;
+  $('steps').textContent = route ? `${steps} move${steps === 1 ? '' : 's'} to ${s.target[0]}, ${s.target[1]}${s.target[2] ? ' on catwalk' : ''}` :
+    s.target ? 'No route to this square' : 'No reachable square beside this object';
+  draw2d();
+}
+function drawRoute() {
+  if (!inspection) destinations();
+  ctx.save();
+  ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+  for (const s of inspection) {
+    if (s.to !== undefined) continue; // exits already have signs
+    dot(s.x, s.y, .27, s.up ? '#ffcb57' : '#fff');
+    ctx.stroke();
+  }
+  if (route) {
+    ctx.lineCap = 'round';
+    for (const outline of [true, false]) {
+      ctx.lineWidth = outline ? 7 : 4;
+      for (let i = 1; i < route.length; i++) {
+        const [x, y, up] = route[i], [a, b, wasUp] = route[i - 1];
+        ctx.strokeStyle = outline ? '#10181d' : up || wasUp ? '#ffcb57' : '#44edff';
+        ctx.beginPath(); ctx.moveTo((a + .5) * S, (b + .5) * S); ctx.lineTo((x + .5) * S, (y + .5) * S); ctx.stroke();
+      }
+    }
+  }
+  const [x, y] = level.players[0];
+  dot(x, y, .35, '#44edff'); ctx.strokeStyle = '#10181d'; ctx.lineWidth = 2; ctx.stroke();
+  if (selected) {
+    ctx.beginPath(); ctx.arc((selected.x + .5) * S, (selected.y + .5) * S, S * .47, 0, 7);
+    ctx.lineWidth = 5; ctx.stroke(); ctx.lineWidth = 3; ctx.strokeStyle = route ? '#89ff85' : '#ff685b'; ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // Keep the static plan (including grid and signs) while the pointer moves.
 let tactical;
 function draw2d() {
@@ -183,6 +243,7 @@ function draw2d() {
     level.players.slice(0, +$('players').value).forEach(([x, y], i) => { dot(x, y, .5, indoors.COLOURS[i]); ctx.strokeText(i + 1, (x + .5) * S, (y + .5) * S); ctx.fillStyle = '#fff'; ctx.fillText(i + 1, (x + .5) * S, (y + .5) * S); });
     ctx.lineWidth = 1;
   };
+  if ($('inspect').checked) { drawRoute(); return players2d(); }
   if (!isTactical) return players2d();
   ctx.font = 'bold 11px system-ui';
 
@@ -231,11 +292,14 @@ function point(at) {
 
 const hint = () => `WASD or arrows to move · drag to look · Shift to run · ${level.deck ? 'steel stairs lead to the catwalks' : 'stairs change floor'} · Esc to leave`;
 async function render() {
-  const is3d = $('view').value === '3d', what = document.createElement('b');
-  $('map').hidden = is3d; $('view3d').hidden = !is3d; $('walkBox').hidden = !is3d; $('standBox').hidden = $('view').value !== 'tactical' || !level.deck;
+  const is3d = $('view').value === '3d', inspecting = !is3d && $('inspect').checked, what = document.createElement('b');
+  $('map').hidden = is3d; $('view3d').hidden = !is3d; $('walkBox').hidden = !is3d;
+  $('inspectBox').hidden = is3d; $('routes').hidden = !inspecting;
+  $('standLabel').textContent = inspecting ? 'Click on' : 'Look from';
+  $('standBox').hidden = !level.deck || (!inspecting && $('view').value !== 'tactical');
   what.textContent = level.name;
   const say = text => $('info').replaceChildren(what, ` · ${title(level.kind)}, ${level.size}, ${title(level.era)} · ${text}`);
-  say($('view').value === 'tactical' ? `hover to see line of sight${level.deck ? ' · small squares are the catwalks and mezzanine' : ''}` : `${level.width}×${level.height}`);
+  say(inspecting && level.deck ? 'cyan for floor · gold for catwalk and stairs' : !inspecting && $('view').value === 'tactical' ? `hover to see line of sight${level.deck ? ' · small squares are the catwalks and mezzanine' : ''}` : `${level.width}×${level.height}`);
   if (!is3d) return draw2d();
   tactical = null;
   try {
@@ -250,10 +314,16 @@ async function render() {
     $('info').textContent = '3D failed to load (open it through a web server, not as a file): ' + (e.message || e.type);
   }
 }
+function place() {
+  return { kind: $('kind').value, size: $('size').value, name: $('name').value, era: $('era').value, art: $('art').value, seed: $('seed').value, surface: $('surface').value, light: $('light').value };
+}
 function build() {
-  level = indoors.interior({ kind: $('kind').value, size: $('size').value, name: $('name').value, era: $('era').value, art: $('art').value, seed: $('seed').value, level: +$('floor').value || 0 });
+  const options = place();
+  level = indoors.interior({ ...options, level: +$('floor').value || 0 });
+  inspection = route = selected = null;
+  $('steps').textContent = '';
   $('players').replaceChildren(new Option('Off', 0), ...level.players.map((_, i) => new Option(i + 1, i + 1))); $('players').value = Math.min(crowd, level.players.length);
-  Object.assign(level, { surface: $('surface').value, light: $('light').value }); // how it is dressed; the layout stays the same
+  Object.assign(level, { surface: options.surface, light: options.light }); // how it is dressed; the layout stays the same
   // Buildings count up from the ground floor, dungeons and caves count down.
   $('floor').replaceChildren(...Array.from({ length: level.levels }, (_, n) => new Option(level.underground ? `Level ${n + 1}` : n ? `Floor ${n + 1}` : 'Ground', n)));
   $('floor').value = level.level;
@@ -266,7 +336,14 @@ $('kind').onchange = $('era').onchange = () => { types(); fresh(); };
 $('name').onchange = $('size').onchange = $('seed').onchange = fresh;
 $('surface').onchange = $('light').onchange = $('art').onchange = $('quality').onchange = () => { cameFrom = undefined; build(); };
 $('floor').onchange = () => { cameFrom = undefined; build(); };
-$('view').onchange = render;
+$('view').onchange = $('inspect').onchange = () => { hover = null; render(); };
+$('goal').onchange = () => {
+  const s = inspection.find(s => s.id === $('goal').value);
+  if (s) return trace(s);
+  selected = route = null;
+  $('steps').textContent = '';
+  draw2d();
+};
 $('stand').onchange = () => { hover = null; draw2d(); };
 $('overlay').onchange = $('palette').onchange = $('halftone').onchange = $('grain').onchange = $('accent').oninput = () => { inks(); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.noir(ink).catch(e => { $('info').textContent = 'Noir failed to load: ' + e.message; }); };
 $('grid').onchange = () => { $('grid').blur(); point(null); if ($('view').value !== '3d') draw2d(); else if (built === level) indoors.grid(level, $('grid').value); };
@@ -275,22 +352,33 @@ $('view3d').onpointermove = e => { if ($('grid').value && built === level) point
 $('map').onmouseleave = $('view3d').onpointerleave = () => point(null);
 $('walk').onchange = () => { $('walk').blur(); render(); };
 $('next').onclick = () => { $('seed').value = Math.floor(Math.random() * 1e6); $('next').blur(); fresh(); };
+function onPlan(e) {
+  const r = $('map').getBoundingClientRect(), px = (e.clientX - r.left) / r.width * level.width, py = (e.clientY - r.top) / r.height * level.height;
+  return [px, py];
+}
+$('map').onclick = e => {
+  if (!$('inspect').checked) return;
+  const [x, y] = onPlan(e).map(Math.floor), up = !!level.deck && $('stand').value === 'deck';
+  trace(inspection.find(s => s.x === x && s.y === y && s.up === up) || { x, y, target: [x, y, up] });
+};
 $('map').onmousemove = e => {
-  const r = $('map').getBoundingClientRect(), px = (e.clientX - r.left) / r.width * level.width, py = (e.clientY - r.top) / r.height * level.height, x = Math.floor(px), y = Math.floor(py);
-  point([px, py]);
-  if ($('view').value !== 'tactical') return;
+  const pos = onPlan(e), [x, y] = pos.map(Math.floor);
+  point(pos);
+  if ($('view').value !== 'tactical' || $('inspect').checked) return;
   const at = WALKABLE.has((level.deck && $('stand').value === 'deck' ? level.deck : level).tiles[y]?.[x]) ? [x, y] : null;
   if (String(at) === String(hover)) return; // same square: nothing to redraw
   hover = at;
   draw2d();
 };
-$('save').onclick = () => {
+function download(data, suffix) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...level, tileNames: Object.keys(T) })], { type: 'application/json' }));
-  a.download = `interior-${level.kind}-${level.size}-${level.era}-${level.seed}-${level.level}.json`;
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  a.download = `interior-${level.kind}-${level.size}-${level.era}-${level.seed}-${suffix}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
+}
+$('save').onclick = () => download({ ...level, tileNames: Object.keys(T) }, level.level);
+$('game').onclick = () => download(indoors.bundle(place()), 'all');
 // ?kind=shop&name=Blacksmith&size=small or ?kind=cave&era=west&seed=3&level=1&surface=lava&light=torch&view=3d&walk=1&grid=hex opens a specific interior.
 const asked = new URLSearchParams(location.search);
 const town = indoors.drawnEra(asked.get('era')); if (town) { asked.set('era', town[0]); asked.set('art', town[1]); } // the town's drawn eras
@@ -309,6 +397,7 @@ if (asked.has('name') && !$('kind').value) {
 types();
 if (asked.has('name')) $('name').value = asked.get('name');
 if (!$('view').value) $('view').value = '3d';
+$('inspect').checked = asked.get('inspect') === '1';
 $('walk').checked = asked.get('walk') === '1';
 if (asked.has('level')) $('floor').add(new Option(asked.get('level'), asked.get('level')));
 build();

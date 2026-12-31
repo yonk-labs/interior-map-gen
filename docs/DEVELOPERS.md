@@ -2,7 +2,7 @@
 
 How to use the generator in a game, and how to change it. For the page itself, see the [guidebook](GUIDE.md).
 
-**On this page:** [Make a level](#make-a-level) · [Use what is in it](#use-what-is-in-it) · [Show it in 3D](#show-it-in-3d) · [All the calls](#all-the-calls) · [Catwalks](#catwalks) · [Noir](#noir) · [Add your own models](#add-your-own-models) · [Seeds and updates](#seeds-and-updates) · [Ship it offline](#ship-it-offline) · [Files](#files) · [How it works](#how-it-works) · [Tests](#tests) · [Publishing](#publishing) · [Add things](#add-things) · [Licences](#licences)
+**On this page:** [Make a level](#make-a-level) · [Use what is in it](#use-what-is-in-it) · [Routes and interactions](#routes-and-interactions) · [Collision](#collision-and-outside-exits) · [Show it in 3D](#show-it-in-3d) · [All the calls](#all-the-calls) · [Catwalks](#catwalks) · [Noir](#noir) · [Add your own models](#add-your-own-models) · [Seeds and updates](#seeds-and-updates) · [Ship it offline](#ship-it-offline) · [Files](#files) · [How it works](#how-it-works) · [Tests](#tests) · [Publishing](#publishing) · [Add things](#add-things) · [Licences](#licences)
 
 It is plain HTML and JavaScript with no build step. It draws with the town's own 3D code, textures and three.js: `public/houses` and `public/textures` are links into `../houses`, a copy of the [town generator](https://github.com/Yonk-labs/exterior-map-gen).
 
@@ -50,6 +50,40 @@ const up = indoors.interior({ ...place, level: 1 });
 const arrive = up.exits.find(e => e.to === 0).stand;
 ```
 
+## Routes and interactions
+
+In a browser load `navigation.js` after `interior.js` to use these calls. In Node, `require('./public/interior.js')` includes them. Games that only call `interior()` pay no cost for finding routes or building the graph.
+
+```js
+const place = { kind: 'factory', size: 'medium', era: 'modern', seed: 7 };
+const factory = indoors.interior(place);
+const nav = indoors.navigation(factory);
+const guard = nav.spots.find(s => s.up && s.type === 'guard');
+const route = indoors.path(factory, factory.players[0], guard.target);
+console.log(route.length - 1, guard.id);  // 59 moves, including the climb
+```
+
+Pass integer square coordinates as `[x, y]` or `[x, y, true]` on the catwalk. The shortest path includes both endpoints. Each step moves one square up, down, left or right, or crosses a steel stair lane in one move. This works the same way with a hex grid on screen. An invalid, blocked or unreachable endpoint returns `null`. A route can end at an exit. To continue on the next floor, start a new route at its matching `stand`. In Walk the outside door is solid, so approach it using its `stand`.
+
+To model locked doors, moving obstacles or occupied squares, pass a predicate. It applies to the start and destination too. The generated map and navigation data stay unchanged.
+
+```js
+const locked = new Set(nav.doors.filter(d => d.kind === 'plain').map(d => [d.x, d.y].join()));
+const detour = indoors.path(factory, factory.players[0], guard.target, {
+  blocked: (x, y, up) => !up && locked.has([x, y].join())
+});
+```
+
+Use `nav.areas` to follow room connections through passages and doors. To approach a piece of furniture from a different start or with obstacles, check its `approaches` with `path` and choose the shortest available route. The default distances and spot targets use player 1 with open doors. The [navigation format](MAP-FORMAT.md#navigation-and-all-floor-exports) describes IDs, references and missing targets.
+
+Call `indoors.bundle(place)` with the same generator options you originally supplied to get all floors in one JSON-ready object. This regenerates each floor synchronously and ignores `level`. Keep random choices unspecified so the seed makes the same decisions. Allow extra time and space for large underground places. Each `floors[i]` works as a normal map and includes `navigation`.
+
+## Collision and outside exits
+
+The browser's `walk.js` adds the same collision functions to `indoors` as Node's `require('./public/walk.js')`. Use `solid(map, x, y)` for an integer ground square. For continuous movement use `arrive(map, from)` for the starting pose, then `blocked(map, x, z, y)` for clearance at the walker's radius `R`, and `footing(map, x, z, y)` for the new foot height or `null`. In these last two calls `z` runs down the map and `y` is height.
+
+An embedded game can pass an optional `out(exit)` alongside `floor(to)` and `leave()`. While in Walk, stand beside the outside exit at ground height and press **E** or call `indoors.useExit()` from your own button. It returns true if it invoked the callback. The host handles the scene change. The standalone viewer has no outside scene and leaves this callback unset. Supply the complete callback object when replacing handlers on the same viewer. Omitting it keeps the current handlers.
+
 ## Show it in 3D
 
 A whole page, with walking and working stairs. Put it in `public/`, next to `index.html`:
@@ -64,6 +98,7 @@ A whole page, with walking and working stairs. Put it in `public/`, next to `ind
 <script src="houses/shopart.js"></script>
 <script src="houses/view3d.js"></script>
 <script src="interior.js"></script>
+<script src="navigation.js"></script>
 <script src="looks.js"></script>
 <script src="grid.js"></script>
 <script src="pieces.js"></script>
@@ -89,9 +124,14 @@ For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index
 | Call | What it does |
 |---|---|
 | `indoors.interior(options)` | Makes a level |
+| `indoors.path(map, from, to, { blocked })` | Finds a shortest four-way route. The options object is optional |
+| `indoors.navigation(map)` | Returns the area graph, doors, exits, stairs, props and encounter targets |
+| `indoors.bundle(options)` | Generates every floor and its navigation data |
+| `indoors.doorFrame(map, x, y)` | Gives the kind and axis of a door tile |
+| `indoors.useExit()` | Tries the host's outside exit action in Walk |
 | `indoors.show(element, map, options)` | Builds the 3D view. Wait for it with `await`. `options.quality` is `high`, `medium` or `low`. `options.art` overrides the level's own. Set `map.surface` and `map.light` first to dress it differently |
 | `indoors.noir(style)` | Prints the 3D view in noir, or stops with `null`. Works before or after `show` and never rebuilds the level. See [Noir](#noir) |
-| `indoors.walk(map, on, element, from, { floor, leave })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The two callbacks are kept from the first call. The same place in a new look keeps the walker where they stand |
+| `indoors.walk(map, on, element, from, { floor, leave, out })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The latest supplied callbacks apply. The same place in a new look keeps the walker where they stand |
 | `indoors.where()` | Where the walker is: `{ x, y, z, yaw }` in squares. `y` is the height of their feet: 0 on the floor |
 | `indoors.sees(map, a, b)` | Whether two people see each other. Each is `[x, y]`, or `[x, y, true]` on the catwalks. Uses the square containing each point. Returns false for off-map points or a missing deck |
 | `indoors.players(map, n)` | Shows the first `n` numbered starts in 3D; 0 hides them. Call it after `show` |
@@ -104,7 +144,7 @@ For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index
 
 The lists behind the menus: `indoors.KINDS`, `ERAS`, `SIZES`, `ARTS`, `NAMES` (types by place and era), `PIECES` (furniture, as `[width, depth, class]` in squares), `looks.SURFACES` and `looks.LAMPS`.
 
-In Node, `interior.js` gives you `interior`, `sees` and the lists.
+In Node, `interior.js` gives you `interior`, `sees`, `doorFrame`, `path`, `navigation`, `bundle` and the lists.
 
 ## Catwalks
 
@@ -192,6 +232,7 @@ The copy is about 46 MB and loads nothing from the internet. To make it smaller,
 | `public/view.js` | 3D scene, lamp light, quality levels |
 | `public/comic.js` | The three drawn styles: how each shades, and how it draws its lines. Also the noir print. Loaded only when one of them is asked for |
 | `public/comic/`, `cel/`, `toon/` | Each style's 22 painted tiles, and a list such as `cel.json`, which says which tile and colour each surface gets |
+| `public/navigation.js` | Pathfinding, room and door connections, interaction squares and all-floor exports |
 | `public/walk.js` | Walking, collision, touch |
 | `public/grid.js` | Square and hex coordinates, and the numbered player starts |
 | `public/index.html`, `library.html` | The generator page and the surface library |

@@ -19,6 +19,8 @@ Random interiors for RPGs and tactical games, made in the browser from a seed. P
 | **Noir overlay** | Black, white and crimson over any of them, with grey, cyan, mustard or your own fourth ink |
 | **11 surfaces, 16 lights** | Turn any place to lava, ice or marble, and light it by torch, neon or moonlight |
 | **Stairs and exits** | Every staircase says where it leads and where you arrive |
+| **Routes** | [Trace a path to a catwalk guard](https://yonk.dev/interior-map-gen/?kind=factory&size=medium&era=modern&seed=7&view=tactical&inspect=1), inspect encounters and count moves |
+| **Game export** | [Save all floors](docs/MAP-FORMAT.md#navigation-and-all-floor-exports) with IDs, connected rooms, door types and interaction squares |
 | **Player starts** | 4, 8 or 16 numbered starts, spread as far apart as possible |
 | **People and loot** | Spots for shopkeepers, customers, guards, enemies, bosses and treasure |
 | **Views** | 3D from above, walking, a flat map, and a tactical map with line of sight |
