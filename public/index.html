@@ -7,9 +7,18 @@
   body { margin: 0; padding: 12px; box-sizing: border-box; min-height: 100vh; display: flex; flex-direction: column; background: #1c1e1a; color: #ddd; font: 14px system-ui; }
   nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
   canvas { display: block; max-width: 100%; }
-  #tools { background: #292f29; border: 1px solid #535d52; padding: 10px; margin-bottom: 10px; }
-  #tools div, #dungeonTools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
-  #tools div + div { border-top: 1px solid #535d52; padding-top: 10px; margin-top: 10px; }
+  #tools { background: #292f29; border: 1px solid #535d52; padding: 12px 16px; margin-bottom: 16px; }
+  #tools div, #dungeonTools, #tools .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; }
+  #dungeonTools { gap: 8px 12px; }
+  #tools .actions { gap: 6px; }
+  #tools div + div { border-top: 1px solid #535d52; padding-top: 12px; margin-top: 16px; }
+  #tools input[type=file] { max-width: 100%; }
+  @media (max-width: 600px) {
+    #tools { padding: 8px; }
+    #tools div + div { margin-top: 12px; padding-top: 8px; }
+    #dungeonTools { display: grid; grid-template-columns: repeat(2, 1fr); width: 100%; }
+    #dungeonTools label:has(input[type=number]) { display: flex; justify-content: space-between; align-items: center; }
+  }
   #tools input[type=number] { width: 4em; }
   #message:not(:empty) { color: #f5d791; margin: 0 0 10px; }
   #map { align-self: flex-start; }
@@ -80,15 +89,19 @@
       <label>Traps <input type="number" id="traps" placeholder="0" min="0" max="100"></label>
       <label><input type="checkbox" id="secret"> Secret room</label>
     </span>
-    <button id="apply">Apply design</button>
-    <button id="reset">Reset design</button>
+    <span class="actions">
+      <button id="apply">Apply design</button>
+      <button id="reset">Reset design</button>
+    </span>
     <span id="designHint"></span>
   </div>
   <div>
     <label>Import JSON <input type="file" id="load" accept=".json,application/json"></label>
     <button id="resume" hidden>Return to generator</button>
-    <button id="engine">Godot + Tiled ZIP</button>
-    <button id="vtt">Universal VTT</button>
+    <span class="actions">
+      <button id="engine">Godot + Tiled ZIP</button>
+      <button id="vtt">Universal VTT</button>
+    </span>
     <span>2D exports use this floor’s ground layer.</span>
   </div>
 </section>
