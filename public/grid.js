@@ -110,6 +110,12 @@ function pointed(e, el, map) {
   return up && map.deck.tiles[Math.floor(up[1])]?.[Math.floor(up[0])] === t.BRIDGE ? [...up, true] : hit(0);
 }
 
-const api = { cells, cellAt, label, grid, pointed, players, COLOURS };
+function clearMarkers() {
+  grid(null, ''); players(null, 0);
+  material?.map.dispose(); material?.dispose(); material = null;
+  for (const b of badges) if (b) { b.sign.map.dispose(); b.sign.dispose(); b.pad.dispose(); }
+  badges.length = 0;
+}
+const api = { clearMarkers, cells, cellAt, label, grid, pointed, players, COLOURS };
 if (node) module.exports = api; else Object.assign(window.indoors, api);
 })();

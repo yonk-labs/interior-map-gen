@@ -7,6 +7,11 @@
   body { margin: 0; padding: 12px; box-sizing: border-box; min-height: 100vh; display: flex; flex-direction: column; background: #1c1e1a; color: #ddd; font: 14px system-ui; }
   nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 8px; }
   canvas { display: block; max-width: 100%; }
+  #tools { background: #292f29; border: 1px solid #535d52; padding: 10px; margin-bottom: 10px; }
+  #tools div, #dungeonTools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+  #tools div + div { border-top: 1px solid #535d52; padding-top: 10px; margin-top: 10px; }
+  #tools input[type=number] { width: 4em; }
+  #message:not(:empty) { color: #f5d791; margin: 0 0 10px; }
   #map { align-self: flex-start; }
   #routes { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 0 0 10px; }
   #routes:not([hidden]) + #map { cursor: crosshair; }
@@ -23,6 +28,7 @@
   #view3d canvas { touch-action: none; }
   #stick { position: absolute; left: 24px; bottom: 24px; width: 120px; height: 120px; border-radius: 50%; background: #0006; border: 2px solid #fff6; touch-action: none; z-index: 2; }
   #stick i { position: absolute; left: 36px; top: 36px; width: 48px; height: 48px; border-radius: 50%; background: #fffb; }
+  #search { position: absolute; right: 24px; bottom: 24px; z-index: 2; font: 16px system-ui; padding: 12px 18px; }
   #leave { position: absolute; right: 12px; top: 12px; z-index: 2; font: 16px system-ui; padding: 10px 16px; }
   #noirBox { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   #accent { width: 34px; height: 23px; padding: 1px; vertical-align: middle; }
@@ -58,11 +64,37 @@
   <label id="walkBox"><input id="walk" type="checkbox"> Walk</label>
   <button id="save">Export JSON</button>
   <button id="game" title="All floors, including navigation and interaction data">Export all floors</button>
+  <button id="more" aria-controls="tools" aria-expanded="false">Design &amp; files</button>
   <a href="library.html">Surface library</a>
   <span id="info" role="status"></span>
   <span id="cell"></span>
 </nav>
+<section id="tools" hidden aria-label="Design and files">
+  <div>
+    <label>Building entrance <select id="entrance"><option value="S">South</option><option value="W">West</option><option value="N">North</option><option value="E">East</option></select></label>
+    <span id="dungeonTools">
+      <label>Floors <input type="number" id="floors" placeholder="Auto" min="1" max="5"></label>
+      <label>Rooms <input type="number" id="rooms" placeholder="Auto" min="5" max="22"></label>
+      <label>Enemies <input type="number" id="enemies" placeholder="Auto" min="0" max="100"></label>
+      <label>Locks <input type="number" id="locks" placeholder="0" min="0" max="12"></label>
+      <label>Traps <input type="number" id="traps" placeholder="0" min="0" max="100"></label>
+      <label><input type="checkbox" id="secret"> Secret room</label>
+    </span>
+    <button id="apply">Apply design</button>
+    <button id="reset">Reset design</button>
+    <span id="designHint"></span>
+  </div>
+  <div>
+    <label>Import JSON <input type="file" id="load" accept=".json,application/json"></label>
+    <button id="resume" hidden>Return to generator</button>
+    <button id="engine">Godot + Tiled ZIP</button>
+    <button id="vtt">Universal VTT</button>
+    <span>2D exports use this floor’s ground layer.</span>
+  </div>
+</section>
+<div id="message" role="status"></div>
 <div id="routes" hidden>
+  <label id="targetBox">Destination floor <select id="destination"></select></label>
   <label>From player 1 to <select id="goal"></select></label>
   <span>Choose a destination or click a square. Dots mark people and items.</span>
   <span id="steps" role="status"></span>
@@ -85,6 +117,8 @@
 <script src="interior.js"></script>
 <script src="navigation.js"></script>
 <script src="looks.js"></script>
+<script src="files.js"></script>
+<script src="export.js"></script>
 <script src="grid.js"></script>
 <script src="pieces.js"></script>
 <script src="view.js"></script>
@@ -129,10 +163,11 @@ for (const [el, list] of [[$('surface'), looks.SURFACES], [$('light'), looks.LAM
   for (const k in list) el.add(new Option(list[k].label, k));
 }
 
-const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
 const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); };
 // The map uses the era's own wood, floor, wall and cloth colours. In noir it uses the town's tones, which print clearly in any palette.
-function plan(map) {
+function plan(map, ctx = $('map').getContext('2d'), exporting = false) {
+  const tile = (x, y, fill) => { ctx.fillStyle = fill; ctx.fillRect(x * S, y * S, S, S); };
+  const dot = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc((x + .5) * S, (y + .5) * S, S * r, 0, 7); ctx.fill(); };
   const L = looks.look(level.kind, level.era, level), side = ink ? '#000' : 'rgba(0,0,0,.35)';
   const ground = ink ? noir.tiles[T.FLOOR] : L.floor[1], colors = ink ? { ...noir.tiles, [T.COVER]: ground, [T.TREE]: ground } : { [T.WALL]: '#141518', [T.FLOOR]: ground, [T.COVER]: ground, [T.TREE]: ground, [T.DOOR]: '#e0b04a', [T.FENCE]: '#7c868c', [T.WATER]: L.water || '#3c6470', [T.BRIDGE]: L.wood[1] };
   level.tiles.forEach((row, y) => row.forEach((v, x) => tile(x, y, colors[v])));
@@ -156,7 +191,7 @@ function plan(map) {
     if (type !== 'stairs') ctx.fillRect(...[[x, y, w, 3], [x, y, 3, h], [x, y + h - 3, w, 3], [x + w - 3, y, 3, h]][p.turn]);
     else for (let n = 1; n < 5; n++) p.h > p.w ? ctx.fillRect(x, y + n * h / 5, w, 1) : ctx.fillRect(x + n * w / 5, y, 1, h);
   }
-  if (level.deck) { // the catwalks, see-through, with their rails; the mezzanine only by its rail, as the rooms are under it
+  if (!exporting && level.deck) { // the catwalks, see-through, with their rails; the mezzanine only by its rail, as the rooms are under it
     const rail = (x, y, i, j) => { ctx.fillStyle = ink ? '#000' : L.rail[1]; ctx.fillRect(...(i ? [(x + (i > 0)) * S - (i > 0 ? 3 : 0), y * S, 3, S] : [x * S, (y + (j > 0)) * S - (j > 0 ? 3 : 0), S, 3])); };
     const stairs = (x, y) => level.deck.stairs.some(s => x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h);
     level.deck.tiles.forEach((row, y) => row.forEach((v, x) => {
@@ -165,7 +200,17 @@ function plan(map) {
       for (const [i, j] of indoors.DIRS) if (level.deck.tiles[y + j]?.[x + i] === T.FENCE && !stairs(x + i, y + j)) rail(x, y, i, j);
     }));
   }
-  if (ink) ctx.putImageData(printed = noir.print(ctx.getImageData(0, 0, map.width, map.height), ink), 0, 0);
+  for (const e of level.events || []) if (e.type === 'secret' && !e.used) tile(e.x, e.y, colors[T.WALL]);
+  if (!exporting) for (const e of level.events || []) if (!e.used && e.type !== 'secret') {
+    dot(e.x, e.y, .36, { key: '#ffdc51', lock: '#ff884d', trap: '#ff6b64' }[e.type]);
+    ctx.fillStyle = '#141518'; ctx.font = 'bold 11px system-ui';
+    ctx.fillText({ key: 'K', lock: 'L', trap: '!' }[e.type], (e.x + .5) * S, (e.y + .5) * S);
+  }
+  if (ink) {
+    const pixels = noir.print(ctx.getImageData(0, 0, map.width, map.height), ink);
+    if (!exporting) printed = pixels;
+    ctx.putImageData(pixels, 0, 0);
+  }
 }
 // The map, then what has to stay readable over it: the grid, labels, starts and what can be seen.
 function drawPlan(map) {
@@ -180,10 +225,12 @@ function drawPlan(map) {
 // Compute inspection data only when requested. Keep the route out of the cached plan.
 let inspection, route, selected;
 function destinations() {
-  const { exits, spots } = indoors.navigation(level);
+  const target = floorAt(+$('destination').value);
+  const { exits, spots } = indoors.navigation(target);
+  const events = (target.events || []).filter(e => !e.used).map(e => ({ ...e, id: 'event/' + e.x + '/' + e.y, up: false, target: [e.x, e.y] }));
   inspection = [
     ...exits.map(e => ({ ...e, up: false, type: e.to === 'out' ? 'Way out' : e.up ? 'Up' : 'Down', target: [e.x, e.y] })),
-    ...spots
+    ...events, ...spots
   ];
   $('goal').replaceChildren(new Option('Pick on map', ''), ...inspection.map(s =>
     new Option(`${title(s.type)} · ${s.x}, ${s.y}${s.up ? ' · Catwalk' : ''}`, s.id)));
@@ -191,6 +238,14 @@ function destinations() {
 function trace(s) {
   selected = s;
   $('goal').value = s.id || '';
+  const goal = +$('destination').value;
+  if (goal !== level.level) {
+    const path = s.target && indoors.journey({ floors: allFloors() }, [level.level, ...level.players[0]], [goal, ...s.target]);
+    route = path?.filter(p => p[0] === level.level).map(p => p.slice(1));
+    selected = null;
+    $('steps').textContent = path ? `${path.length - 1} moves total · showing the first floor segment` : 'No route to this destination';
+    return draw2d();
+  }
   route = s.target && indoors.path(level, level.players[0], s.target);
   const steps = route && route.length - 1;
   $('steps').textContent = route ? `${steps} move${steps === 1 ? '' : 's'} to ${s.target[0]}, ${s.target[1]}${s.target[2] ? ' on catwalk' : ''}` :
@@ -201,9 +256,10 @@ function drawRoute() {
   if (!inspection) destinations();
   ctx.save();
   ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
-  for (const s of inspection) {
+  if (+$('destination').value === level.level) for (const s of inspection) {
     if (s.to !== undefined) continue; // exits already have signs
-    dot(s.x, s.y, .27, s.up ? '#ffcb57' : '#fff');
+    if (s.id.startsWith('event/') && s.type !== 'secret') continue;
+    dot(s.x, s.y, .27, s.type === 'secret' ? '#ff794c' : s.up ? '#ffcb57' : '#fff');
     ctx.stroke();
   }
   if (route) {
@@ -306,9 +362,12 @@ async function render() {
     const wanted = level;
     await indoors.noir(ink);
     if (built !== wanted) { await indoors.show($('view3d'), wanted, { quality: $('quality').value !== 'auto' ? $('quality').value : matchMedia('(pointer: coarse)').matches ? 'low' : 'high' }); if (level !== wanted) return; built = wanted; }
-    indoors.walk(level, $('walk').checked, $('view3d'), cameFrom, { leave() { $('walk').checked = false; render(); }, floor(to) { cameFrom = level.level; $('floor').value = to; build(); } });
+    indoors.walk(level, $('walk').checked, $('view3d'), cameFrom, { event(e) {
+      inspection = printed = tactical = route = selected = null;
+      message({ key: 'Key found. All locks on this floor are open.', trap: 'Trap triggered!', secret: 'Secret door revealed.' }[e.type]);
+    }, leave() { $('walk').checked = false; render(); }, floor(to) { return changeFloor(to, level.level); } });
     indoors.grid(level, $('grid').value); indoors.players(level, +$('players').value);
-    if ($('walk').checked) say(hint());
+    if ($('walk').checked) say(hint() + (level.events ? ' · E searches beside you · step on the key to open locks' : ''));
   } catch (e) {
     console.error(e);
     $('info').textContent = '3D failed to load (open it through a web server, not as a file): ' + (e.message || e.type);
@@ -317,25 +376,139 @@ async function render() {
 function place() {
   return { kind: $('kind').value, size: $('size').value, name: $('name').value, era: $('era').value, art: $('art').value, seed: $('seed').value, surface: $('surface').value, light: $('light').value };
 }
-function build() {
-  const options = place();
-  level = indoors.interior({ ...options, level: +$('floor').value || 0 });
+let imported, options, design = {}, cache = new Map();
+function message(text) { $('message').textContent = text; }
+function settings() {
+  const kind = $('kind').value, dungeon = kind === 'dungeon';
+  $('dungeonTools').hidden = !dungeon || !!imported;
+  $('entrance').disabled = !!imported || !kind || ['sewer', 'cave', 'dungeon'].includes(kind);
+  $('designHint').textContent = imported ? 'Imported map · return to the generator to edit design settings.' : dungeon ? 'Per floor, plus caverns. Rooms start at 5 and are capped at 7, 12 or 22 by size.' : 'Choose Dungeon for encounter controls.';
+  for (const id of ['kind', 'name', 'size', 'era', 'art', 'surface', 'light', 'seed', 'next', 'apply', 'reset']) $(id).disabled = !!imported;
+  if (kind === 'military') $('era').disabled = true;
+  $('resume').hidden = !imported;
+  $('game').disabled = !!imported?.single;
+}
+function designFields() {
+  const next = {};
+  if (!$('entrance').disabled) next.entrance = $('entrance').value;
+  if ($('kind').value === 'dungeon') {
+    for (const k of ['floors', 'rooms', 'locks', 'traps', 'enemies']) if ($(k).value) next[k] = Number($(k).value);
+    next.secret = $('secret').checked;
+  }
+  return next;
+}
+function resetDesign() {
+  $('entrance').value = 'S'; $('secret').checked = false;
+  for (const k of ['floors', 'rooms', 'locks', 'traps', 'enemies']) $(k).value = '';
+  design = {};
+}
+function floorAt(n) {
+  if (!cache.has(n) && !imported) {
+    const m = indoors.design({ ...options, level: n });
+    cache.set(m.level, Object.assign(m, { surface: options.surface, light: options.light }));
+  }
+  return cache.get(n);
+}
+function allFloors() {
+  return imported?.single ? [level] : Array.from({ length: level.levels }, (_, n) => floorAt(n));
+}
+function selectFloor(m) {
+  level = m;
   inspection = route = selected = null;
   $('steps').textContent = '';
-  $('players').replaceChildren(new Option('Off', 0), ...level.players.map((_, i) => new Option(i + 1, i + 1))); $('players').value = Math.min(crowd, level.players.length);
-  Object.assign(level, { surface: options.surface, light: options.light }); // how it is dressed; the layout stays the same
-  // Buildings count up from the ground floor, dungeons and caves count down.
-  $('floor').replaceChildren(...Array.from({ length: level.levels }, (_, n) => new Option(level.underground ? `Level ${n + 1}` : n ? `Floor ${n + 1}` : 'Ground', n)));
-  $('floor').value = level.level;
-  $('floorBox').hidden = level.levels < 2;
+  $('players').replaceChildren(new Option('Off', 0), ...level.players.map((_, i) => new Option(i + 1, i + 1)));
+  $('players').value = Math.min(crowd, level.players.length);
+  const choices = () => Array.from({ length: imported?.single ? 1 : level.levels }, (_, i) => {
+    const n = imported?.single ? level.level : i;
+    return new Option(level.underground ? `Level ${n + 1}` : n ? `Floor ${n + 1}` : 'Ground', n);
+  });
+  for (const id of ['floor', 'destination']) {
+    $(id).replaceChildren(...choices());
+    $(id).value = level.level;
+  }
+  $('floorBox').hidden = $('targetBox').hidden = $('floor').options.length < 2;
   hover = printed = tactical = null;
+  settings();
   render();
 }
-const fresh = () => { cameFrom = undefined; $('floor').value = 0; build(); };
-$('kind').onchange = $('era').onchange = () => { types(); fresh(); };
+function build() {
+  const next = { ...place(), ...design };
+  const n = +$('floor').value || 0;
+  if (!imported && JSON.stringify(next) !== JSON.stringify(options)) {
+    if (next.locks || next.traps || next.secret || next.enemies !== undefined || next.rooms) {
+      cache = new Map(indoors.bundle(next).floors.map(m => [m.level, m]));
+    } else {
+      const m = indoors.design({ ...next, level: n });
+      cache = new Map([[m.level, Object.assign(m, { surface: next.surface, light: next.light })]]);
+    }
+    options = next;
+  }
+  selectFloor(cache.get(n) || floorAt(n) || cache.get(0));
+}
+function changeFloor(to, from) {
+  const next = floorAt(to);
+  if (!next) { message('Import the complete bundle to take these stairs.'); return false; }
+  cameFrom = from;
+  selectFloor(next);
+  return true;
+}
+$('more').onclick = () => {
+  $('tools').hidden = !$('tools').hidden;
+  $('more').setAttribute('aria-expanded', String(!$('tools').hidden));
+};
+$('apply').onclick = () => {
+  const next = designFields(), chosen = { ...place(), ...next };
+  try {
+    const game = indoors.bundle(chosen);
+    design = next; options = chosen; cache = new Map(game.floors.map(m => [m.level, m]));
+    cameFrom = undefined;
+    indoors.stopWalk();
+    selectFloor(cache.get(0));
+    message('Design applied to every floor. Use Routes to inspect the result.');
+  } catch (e) { message(e.message); }
+};
+$('reset').onclick = () => { resetDesign(); fresh(); };
+$('load').onchange = async () => {
+  const file = $('load').files[0];
+  if (!file) return;
+  $('load').value = '';
+  try {
+    if (file.size > 16 * 1024 * 1024) throw Error('File exceeds 16 MB');
+    const game = indoors.readGame(await file.text());
+    imported = game; cache = new Map(game.floors.map(m => [m.level, m]));
+    cameFrom = undefined; indoors.stopWalk();
+    selectFloor(game.floors[0]);
+    message(`Imported ${file.name} · ${game.floors.length} floor(s). Generator settings are paused.`);
+  } catch (e) { message('Import failed. ' + e.message); }
+};
+$('resume').onclick = () => {
+  imported = options = undefined;
+  indoors.stopWalk(); fresh();
+};
+const fresh = () => {
+  message(''); cameFrom = undefined; $('floor').value = 0;
+  try { build(); } catch (e) { resetDesign(); build(); message('Design reset. ' + e.message); }
+};
+$('kind').onchange = $('era').onchange = () => { resetDesign(); types(); fresh(); };
 $('name').onchange = $('size').onchange = $('seed').onchange = fresh;
-$('surface').onchange = $('light').onchange = $('art').onchange = $('quality').onchange = () => { cameFrom = undefined; build(); };
-$('floor').onchange = () => { cameFrom = undefined; build(); };
+// Rebuild the appearance but preserve spent traps, pickups and explored floors.
+$('surface').onchange = $('light').onchange = $('art').onchange = () => {
+  const { surface, light, art } = place();
+  Object.assign(options, { surface, light, art });
+  for (const [n, m] of cache) {
+    const next = { ...m, surface, light };
+    if (art && art !== 'realistic') next.art = art;
+    else if (!art && m.era === 'mainstreet') next.art = 'comic';
+    else delete next.art;
+    cache.set(n, next);
+  }
+  selectFloor(cache.get(level.level));
+};
+$('quality').onchange = () => { built = null; render(); };
+$('floor').onchange = () => changeFloor(+$('floor').value);
+$('destination').onchange = () => {
+  route = selected = inspection = null; $('steps').textContent = ''; draw2d();
+};
 $('view').onchange = $('inspect').onchange = () => { hover = null; render(); };
 $('goal').onchange = () => {
   const s = inspection.find(s => s.id === $('goal').value);
@@ -358,6 +531,7 @@ function onPlan(e) {
 }
 $('map').onclick = e => {
   if (!$('inspect').checked) return;
+  if (+$('destination').value !== level.level) { $('destination').value = level.level; destinations(); }
   const [x, y] = onPlan(e).map(Math.floor), up = !!level.deck && $('stand').value === 'deck';
   trace(inspection.find(s => s.x === x && s.y === y && s.up === up) || { x, y, target: [x, y, up] });
 };
@@ -370,15 +544,26 @@ $('map').onmousemove = e => {
   hover = at;
   draw2d();
 };
-function download(data, suffix) {
+function download(data, suffix, ext = 'json') {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-  a.download = `interior-${level.kind}-${level.size}-${level.era}-${level.seed}-${suffix}.json`;
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([JSON.stringify(data)], { type: 'application/json' }));
+  a.download = `interior-${level.kind}-${level.size}-${level.era}-${level.seed}-${suffix}.${ext}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-$('save').onclick = () => download({ ...level, tileNames: Object.keys(T) }, level.level);
-$('game').onclick = () => download(indoors.bundle(place()), 'all');
+$('save').onclick = () => {
+  const { navigation, ...single } = level;
+  download({ ...single, tileNames: Object.keys(T) }, level.level);
+};
+$('game').onclick = () => download({ format: 'indoors', version: 1, tileNames: Object.keys(T),
+  floors: allFloors().map(m => ({ ...m, navigation: indoors.navigation(m) })) }, 'all');
+function snapshot() {
+  const canvas = Object.assign(document.createElement('canvas'), { width: level.width * S, height: level.height * S });
+  plan(canvas, canvas.getContext('2d'), true);
+  return canvas.toDataURL().split(',')[1];
+}
+$('engine').onclick = () => download(indoors.scenes(level, snapshot()), level.level, 'zip');
+$('vtt').onclick = () => download(indoors.vtt(level, snapshot()), level.level, 'dd2vtt');
 // ?kind=shop&name=Blacksmith&size=small or ?kind=cave&era=west&seed=3&level=1&surface=lava&light=torch&view=3d&walk=1&grid=hex opens a specific interior.
 const asked = new URLSearchParams(location.search);
 const town = indoors.drawnEra(asked.get('era')); if (town) { asked.set('era', town[0]); asked.set('art', town[1]); } // the town's drawn eras
@@ -401,5 +586,6 @@ $('inspect').checked = asked.get('inspect') === '1';
 $('walk').checked = asked.get('walk') === '1';
 if (asked.has('level')) $('floor').add(new Option(asked.get('level'), asked.get('level')));
 build();
+if (asked.get('tools') === '1') $('more').click();
 </script>
 </html>

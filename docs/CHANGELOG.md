@@ -1,5 +1,31 @@
 # Interior generator changes
 
+## 2026-12-31 · Level authoring, imports, game rules and engine exports
+
+[Open the design panel](https://yonk.dev/interior-map-gen/?kind=dungeon&size=small&era=modern&seed=7&view=map&inspect=1&tools=1) · [Xcart handoff](XCART-INTEGRATION.md) · [Authoring API](DEVELOPERS.md#authoring-and-game-state)
+
+### For level designers
+
+- **Design & files** lets you rotate a building's entrance and every floor together. In a dungeon, set a floor count, built room count, number of ordinary enemies, locks and traps, and optionally hide a room. Caverns and the final boss are additional. Apply checks all floors before switching the viewer to the new design.
+- **Import JSON** loads an edited single floor or a version 1 all-floor bundle. The importer checks map bounds, furniture, player and exit positions, travel connections, events and navigation IDs. It ignores stale navigation and rebuilds it from the edited map. A failed validation leaves the previous map active. A single floor cannot supply missing neighbours.
+- **Routes** can trace a trip across floors. Choose a destination floor and a target to see the total cost and the first part of the trip. Locks and secret doors block routes until opened. Collecting a key is a game action, so route to the key first.
+- **Walk** picks up a gold key and opens that floor's locks, triggers a pressure plate once, and reveals a nearby secret entrance when you press E or tap Search. The host game chooses the consequence of a trap. Re-export to save used interactions. There is no automatic persistent storage.
+
+### For game integrations
+
+- `design` returns one authored floor. `bundle` accepts the same options. `journey` travels between levels using paired exits and arrival squares. `interact` and `closed` expose the event rules. `readGame` validates JSON and returns playable floors. [File format and event state](MAP-FORMAT.md#import-and-event-state)
+- `dispose` cancels pending indoor builds, removes indoor markers and input controls, disposes owned graphics resources and restores the saved host scene. Switching art or leaving Noir releases unused render targets. Noir over a drawn scene skips a redundant multisample pass.
+- **Godot + Tiled ZIP** packages the current ground plan, a Godot 4 scene with collision polygons and markers, a Tiled JSON map with object layers, and a floor JSON file. Keep the PNG beside the scene and map. These are 2D starting points. Runtime interaction rules and elevated movement remain in JSON.
+- **Universal VTT** includes the ground image, grid scale, sight boundaries, doors and lights. The export uses one image, and individual VTT importers may interpret lighting or doors differently.
+- **Xcart** gets a [dedicated migration guide](XCART-INTEGRATION.md), a headless ESM source adapter and a parity test. This release does not modify or publish the SDK.
+
+### Verification
+
+- Default generation matched the previous release byte for byte on 611 floors. The importer opened the same 611 files. The full generator suite passed on 33,969 maps.
+- A separate sample checked 144 dungeon floors across sizes, including keyed access, hidden rooms and exit reachability. Browser tests exercised edited imports, invalid files, downloads, event handling, cancellation and reuse.
+- Godot 4.7.1 instantiated the exported hotel scene, loaded its texture and found 228 collision polygons. Tiled read the exported map and converted it to TMX. Universal VTT was checked at the file level. No VTT client session was run.
+- The headless Xcart adapter passed against the local SDK's town module. The complete SDK importer and renderer integration are separate follow-up work.
+
 ## 2026-12-31 · Routes, game integration and all-floor downloads
 
 [Open the factory route example](https://yonk.dev/interior-map-gen/?kind=factory&size=medium&era=modern&seed=7&view=tactical&inspect=1). Choose **Guard · 7, 3 · Catwalk**. The 59 moves from player 1 include a climb onto the catwalk. The floor section is cyan and the climb and upper section are gold.

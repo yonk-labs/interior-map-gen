@@ -2,7 +2,7 @@
 
 How to use the interior generator page. To use it from code, see the [developer guide](DEVELOPERS.md).
 
-**On this page:** [Quick start](#quick-start) · [Controls](#controls) · [Places](#places) · [Eras and types](#eras-and-types) · [Sizes](#sizes) · [Furniture](#furniture) · [Art styles](#art-styles) · [Noir](#noir) · [Surfaces and lights](#surfaces-and-lights) · [Views](#views) · [Walking](#walking) · [Stairs and exits](#stairs-and-exits) · [Player starts](#player-starts) · [Grid](#grid) · [Quality](#quality) · [Links](#links) · [Export](#export) · [Troubleshooting](#troubleshooting) · [Limits](#limits)
+**On this page:** [Quick start](#quick-start) · [Controls](#controls) · [Places](#places) · [Eras and types](#eras-and-types) · [Sizes](#sizes) · [Furniture](#furniture) · [Art styles](#art-styles) · [Noir](#noir) · [Surfaces and lights](#surfaces-and-lights) · [Views](#views) · [Design and files](#design-and-files) · [Walking](#walking) · [Stairs and exits](#stairs-and-exits) · [Player starts](#player-starts) · [Grid](#grid) · [Quality](#quality) · [Links](#links) · [Export](#export) · [Troubleshooting](#troubleshooting) · [Limits](#limits)
 
 ## Quick start
 
@@ -256,6 +256,19 @@ Open [this factory](https://yonk.dev/interior-map-gen/?kind=factory&size=medium&
 - A green ring marks the selection. For a bed, seat or chest, the line stops where a player can stand beside it. Red means there is no route.
 - Routes follow square tiles even when the hex grid is visible. Turn Routes off to return to Tactical sight lines and team starts.
 
+## Design and files
+
+Open [a small dungeon with the tools visible](https://yonk.dev/interior-map-gen/?kind=dungeon&era=modern&size=small&seed=7&view=map&inspect=1&tools=1). **Design & files** opens this panel in any view.
+
+- For a building, choose an entrance edge. All floors rotate together, including furniture, starts and factory catwalks.
+- For a dungeon, set floors, rooms per floor, ordinary enemies per floor, locks, traps and a secret room. Blank room, enemy and floor counts keep the generator's choices. Caverns and bosses are extra. The same settings apply to each floor.
+- Choose **Apply design**. An impossible combination reports an error. Reduce the counts or try another seed. **Reset design** returns to the default layout.
+- In Map, **K** marks the key, **L** a lock, and **!** a trap. Routes also marks concealed entrances in orange for the designer. To plan a trip to another floor, choose a destination floor and a person, item or exit. The move count covers the trip. The line shows its first leg. A click on this floor switches the destination back here.
+- In Walk, step on the gold key to unlock that floor. A red pressure plate fires once. Press **E** beside a hidden entrance to reveal it or tap **Search** on a touchscreen. The viewer reports the event. Your game controls damage and rewards.
+- **Import JSON** opens a single exported floor or a complete bundle. A valid file replaces the preview and pauses the generator settings. You can change view and quality, walk around and re-export. Stair travel requires a bundle. **Return to generator** discards the preview. Download your changes before leaving.
+- **Godot + Tiled ZIP** includes a 2D scene, a map with editable object layers, a PNG and the current floor data. Extract the files together. In a Godot 4 project open `interior.tscn`. In Tiled open `interior.tmj` and enable the object layers you want. The background is a single plan image.
+- **Universal VTT** saves a `.dd2vtt` file with the PNG, visibility boundaries, doors and light records. Use a compatible VTT importer. The 2D formats show one floor at 18 pixels per square. They omit elevated geometry and game logic. Use JSON for the complete catwalk, events and travel data.
+
 ## Walking
 
 | | Computer | Phone or tablet |
@@ -317,7 +330,7 @@ Choose a number under **Players** to see them in any view.
 
 ## Links
 
-Every control works in the address, so a link opens an exact interior:
+These parameters open a generated interior. Use JSON to share custom designs or saved interactions.
 
     https://yonk.dev/interior-map-gen/?kind=shop&name=Weapons%20Shop&era=modern&size=medium&seed=4&walk=1
 
@@ -337,6 +350,7 @@ Every control works in the address, so a link opens an exact interior:
 | `surface` | `lava stone sandstone canyon marble obsidian jade ice overgrown rusted derelict` |
 | `light` | `torch candle lantern paper gas bulb fluorescent worklight daylight moonlight neon lava crystal toxic arcane alarm` |
 | `view` | `3d map tactical` |
+| `tools` | `1` opens Design & files |
 | `inspect` | `1` enables Routes in Map or Tactical |
 | `stand` | `floor deck`: where the tactical view of a factory looks from |
 | `quality` | `auto high medium low` |

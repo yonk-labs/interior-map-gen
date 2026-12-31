@@ -228,7 +228,7 @@ export default function comic(world) {
   const paper = { colour: { value: room.textures[0] }, face: { value: room.textures[1] }, depth: { value: room.depthTexture }, unproject: { value: new THREE.Matrix4() }, turn: { value: new THREE.Matrix3() }, px, ink: { value: rgb('#071422') }, fogColour: { value: rgb('#0c0d10') }, fog: { value: new THREE.Vector3() }, ratio: { value: 1 }, flat_: { value: 0 }, scale: { value: 1 }, taps: { value: 12 } }, finishes = Object.fromEntries(Object.keys(INK).map(k => [k, Object.assign(flat(PAGE, { ...paper, ink: { value: rgb(INK[k]) } }), { defines: { [k.toUpperCase()]: '' } })]));
   const smooth = Object.assign(flat(SMOOTH, { page: { value: page.texture }, depth: { value: room.depthTexture }, px, linear: { value: false } }), { depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true }), sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), smooth), desk = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), size = new THREE.Vector2();
   sheet.frustumCulled = false; desk.add(sheet);
-  const straight = renderer.render.bind(renderer), blocker = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }), lamp = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
+  const original = renderer.render, straight = original.bind(renderer), blocker = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }), lamp = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 200);
   const proof = target({ type: THREE.HalfFloatType, depthBuffer: true, depthTexture: new THREE.DepthTexture(1, 1) }), press = Object.assign(flat(PRESS, { page: { value: proof.texture }, depth: { value: proof.depthTexture }, px, balance: { value: new THREE.Vector3(1, 1, 1) }, crimson: { value: new THREE.Vector3() }, accent: { value: new THREE.Vector3() }, ratio: { value: 1 }, range: { value: 0 }, near: { value: 1 }, pixel: { value: 1 }, red: { value: 0.3 }, mode: { value: 1 }, dots: { value: true }, grain: { value: false } }), { depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true });
   let level, around, noir = false;
 
@@ -278,7 +278,7 @@ export default function comic(world) {
   }
   // Noir prints everything but the grid and the player starts, which have to stay readable.
   function printed(camera) {
-    const marks = shown(o => ['grid', 'players'].includes(o.name)), u = press.uniforms, samples = renderer.shadowMap.enabled ? 4 : 0; // off on low quality
+    const marks = shown(o => ['grid', 'players'].includes(o.name)), u = press.uniforms, samples = !inked() && renderer.shadowMap.enabled ? 4 : 0; // off on low quality
     renderer.getDrawingBufferSize(size);
     if (proof.width !== size.x || proof.height !== size.y) proof.setSize(size.x, size.y);
     if (proof.samples !== samples) { proof.samples = samples; proof.dispose(); }
@@ -287,7 +287,7 @@ export default function comic(world) {
     sheet.material = press; renderer.setRenderTarget(null); straight(desk, eye); over(camera, marks);
   }
   // Every way of drawing the scene goes through here, so other programs' own cameras get the comic too.
-  renderer.render = (what, camera) => what !== scene || renderer.getRenderTarget() ? straight(what, camera) : noir ? printed(camera) : finished(camera, null);
+  const renderRoom = renderer.render = (what, camera) => what !== scene || renderer.getRenderTarget() ? straight(what, camera) : noir ? printed(camera) : finished(camera, null);
 
   return {
     material, ready, load, use(name) { style = name; }, // load it first
@@ -296,13 +296,24 @@ export default function comic(world) {
       if (style === 'comic' && map.era === 'mainstreet') style = 'mainstreet';
       level = { style, group, width: map.width, height: map.height, deck: map.deck?.height || 0, quality }; around = null;
       const wide = { high: 4096, medium: 2048, low: 0 }[quality], samples = quality === 'low' ? 0 : 4;
-      shared.shadowSize.value = wide; if (wide && cast.width !== wide) cast.setSize(wide, wide);
+      shared.shadowSize.value = wide; if (!wide) { cast.dispose(); shared.shadow.value = null; } else if (cast.width !== wide) cast.setSize(wide, wide);
       if (room.samples !== samples) { room.samples = samples; room.dispose(); }
     },
-    leave() { level = null; },
+    leave() {
+      if (!level) return;
+      level = null; shared.shadow.value = null;
+      for (const t of [room, page, cast]) t.dispose();
+    },
+    dispose() {
+      if (renderer.render === renderRoom) renderer.render = original;
+      for (const t of [room, page, cast, proof, blocker, press, smooth, sheet.geometry,
+        ...Object.values(finishes), ...made.values(), ...drawn.values()]) t.dispose();
+      level = null;
+    },
     // `style` comes from the town's noir.options; nothing turns it off. `lamps` is the level's average light and `wall` its walls' average colour.
     // Drawn styles hardly take on the light and have no shine to thin their reds, so they need neither.
     print(style, { lamps, wall }) {
+      if (noir && !style) proof.dispose();
       noir = !!style; if (!noir) return;
       const u = press.uniforms, ink = c => c.map(v => v / 255), pull = inked() ? [0.55, 0.55, 0.55] : lamps.map(v => EXPOSE / Math.max(v, Math.max(...lamps) / 6));
       u.balance.value.fromArray(pull); u.crimson.value.fromArray(ink(style.red)); if (style.accent) u.accent.value.fromArray(ink(style.accent));

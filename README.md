@@ -6,6 +6,8 @@ Random interiors for RPGs and tactical games, made in the browser from a seed. P
 
 [What changed](docs/CHANGELOG.md) · [Guidebook](docs/GUIDE.md) · [Developer guide](docs/DEVELOPERS.md)
 
+[Design a dungeon](https://yonk.dev/interior-map-gen/?kind=dungeon&era=modern&size=small&seed=7&view=map&inspect=1&tools=1) · [Import and export](docs/GUIDE.md#design-and-files) · [Xcart integration handoff](docs/XCART-INTEGRATION.md)
+
 ![Eleven kinds of place](docs/images/places.jpg)
 
 ## What you get

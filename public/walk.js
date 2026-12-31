@@ -1,7 +1,7 @@
 // Walking around inside. You collide with the same tile grid the game rules use.
 (() => {
   const R = 0.27, EYE = 1.44, SPEED = 3.6; // an indoor square is half a town square, so everything is twice the town's
-  const solid = (map, x, y) => !(typeof module !== 'undefined' ? require('./houses/town.js') : { WALKABLE }).WALKABLE.has(map.tiles[y]?.[x]) || map.exits.some(e => e.to === 'out' && e.x === x && e.y === y);
+  const solid = (map, x, y) => !(typeof module !== 'undefined' ? require('./houses/town.js') : { WALKABLE }).WALKABLE.has(map.tiles[y]?.[x]) || !!map.events?.some(e => !e.used && (e.type === 'lock' || e.type === 'secret') && e.x === x && e.y === y) || map.exits.some(e => e.to === 'out' && e.x === x && e.y === y);
   // The steel stairs to a deck at this point, and where on a flight a point is: how far up, 0 to 1, and how far from its middle line.
   const flight = (map, x, z) => map.deck?.stairs.find(s => x >= s.x && x < s.x + s.w && z >= s.y && z < s.y + s.h);
   function along(s, x, z) {
@@ -32,7 +32,7 @@
   const keys = new Set(), MOVES = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
   let map, el, at, on = false, saved, pitch = 0, last = 0, hooks, busy = false;
   const stick = { x: 0, y: 0 }; // touch thumb stick, -1..1
-  let pad, knob, way;
+  let pad, knob, way, searchButton;
   const live = () => on && !el.hidden && !busy, moving = () => keys.size > Number(keys.has('shift')) || stick.x || stick.y;
 
   function look() {
@@ -56,9 +56,14 @@
     if (!blocked(map, at.x + dx, at.z, at.y)) at.x += dx; // one axis at a time, so you slide along walls
     if (!blocked(map, at.x, at.z + dz, at.y)) at.z += dz;
     at.y = footing(map, at.x, at.z, at.y) ?? at.y;
-    look();
+    if (!trigger(false)) look();
+    if (!live()) return;
     const stairs = at.y === 0 && map.exits.find(e => e.to !== 'out' && e.x === Math.floor(at.x) && e.y === Math.floor(at.z));
-    if (stairs) { last = 0; busy = true; return hooks.floor(stairs.to); }
+    if (stairs) {
+      last = 0; busy = true;
+      if (hooks.floor(stairs.to) === false) { at = arrive(map); busy = false; keys.clear(); letGo(); look(); }
+      return;
+    }
     requestAnimationFrame(step);
   }
 
@@ -72,11 +77,22 @@
     return true;
   };
 
+  function trigger(search) {
+    if (at.y !== 0 || !map.events) return false;
+    const event = indoors.interact(map, [Math.floor(at.x), Math.floor(at.z)], search);
+    if (!event) return false;
+    hooks?.event?.(event);
+    if (live()) look();
+    return true;
+  }
+  let listeners;
   function hook() {
-    addEventListener('keydown', e => {
+    listeners = new AbortController();
+    const listen = (target, name, fn) => target.addEventListener(name, fn, { signal: listeners.signal });
+    listen(window, 'keydown', e => {
       const k = e.key.toLowerCase();
-      if (!on || el.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable || /^(SELECT|TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
-      if (k === 'e' && !e.repeat && indoors.useExit()) return e.preventDefault();
+      if (!live() || e.ctrlKey || e.metaKey || e.altKey || e.target.isContentEditable || /^(SELECT|TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+      if (k === 'e' && !e.repeat && (trigger(true) || indoors.useExit())) return e.preventDefault();
       if (k === 'escape') return hooks.leave();
       if (!MOVES.includes(k)) return;
       e.preventDefault();
@@ -84,12 +100,12 @@
       keys.add(k);
       if (idle && moving()) requestAnimationFrame(step);
     });
-    addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
-    addEventListener('blur', () => keys.clear());
+    listen(window, 'keyup', e => keys.delete(e.key.toLowerCase()));
+    listen(window, 'blur', () => keys.clear());
     const canvas = world.renderer.domElement;
     let drag; // touch pointers report no movementX everywhere, so positions are kept here
-    canvas.addEventListener('pointerdown', e => { if (live()) { document.activeElement?.blur(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; } });
-    canvas.addEventListener('pointermove', e => {
+    listen(canvas, 'pointerdown', e => { if (live()) { document.activeElement?.blur(); drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; } });
+    listen(canvas, 'pointermove', e => {
       if (!live() || drag?.id !== e.pointerId || !e.buttons) return;
       at.yaw -= (e.clientX - drag.x) * 0.005;
       pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - drag.y) * 0.005));
@@ -104,7 +120,8 @@
     pad = Object.assign(document.createElement('div'), { id: 'stick', hidden: true });
     knob = pad.appendChild(document.createElement('i'));
     way = Object.assign(document.createElement('button'), { id: 'leave', textContent: 'Leave walk', hidden: true, onclick: () => hooks.leave() });
-    el.append(pad, way);
+    searchButton = Object.assign(document.createElement('button'), { id: 'search', hidden: true, textContent: 'Search', onclick: () => trigger(true) });
+    el.append(pad, way, searchButton);
     let id;
     const push = e => {
       const r = pad.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, n = Math.max(1, Math.hypot(x, y)), idle = !moving();
@@ -121,6 +138,7 @@
     show &&= matchMedia('(pointer: coarse)').matches;
     if (!show) letGo();
     pad.hidden = way.hidden = !show;
+    searchButton.hidden = !show || !map.events?.some(e => e.type === 'secret' && !e.used);
     document.body.classList.toggle('touchwalk', show);
   }
 
@@ -151,6 +169,12 @@
       saved = null;
       indoors.stage(null);
     }
+  };
+  indoors.stopWalk = () => {
+    if (!el) return;
+    listeners.abort(); on = busy = false; last = 0; keys.clear(); letGo();
+    pad.remove(); way.remove(); searchButton.remove(); document.body.classList.remove('touchwalk');
+    pad = knob = way = searchButton = el = at = saved = map = hooks = null;
   };
   indoors.where = () => at && { ...at }; // for tests
 })();

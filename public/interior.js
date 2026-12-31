@@ -1006,8 +1006,8 @@ const LAYOUTS = {
     };
     const caves = [], rooms = [];
     for (let n = 0; n < Math.round(2.4 * k ** 0.8); n++) { const c = claim('cave', o.int(5, 8), o.int(4, 6)); if (c) caves.push(c); }
-    for (let n = 0; n < Math.round(9 * k ** 0.9); n++) { const c = claim('room', o.int(2, 4), o.int(2, 3)); if (c) rooms.push(c); }
-    if (caves.length < 2 || rooms.length < 5) return null;
+    for (let n = 0; n < (o.rooms ?? Math.round(9 * k ** 0.9)); n++) { const c = claim('room', o.int(2, 4), o.int(2, 3)); if (c) rooms.push(c); }
+    if (caves.length < 2 || rooms.length < (o.rooms ?? 5)) return null;
     const nodes = [...caves, ...rooms];
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (!owner[y][x]) nodes.push(owner[y][x] = { kind: 'maze', cx: x, cy: y, cw: 1, ch: 1, x: at(x), y: at(y), w: 2, h: 2, links: [] });
 
@@ -1586,7 +1586,7 @@ function placePlayers(p, kind, size, reached, all) {
   return players;
 }
 
-function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
+function interior({ kind, era, size, seed = 1, level = 0, name, art, rooms, floors } = {}) {
   seed = whole(seed);
   if (drawnEra(era)) [era, art] = drawnEra(era);
   art = known(art, ARTS); // Drawing never changes the layout.
@@ -1605,11 +1605,16 @@ function interior({ kind, era, size, seed = 1, level = 0, name, art } = {}) {
     name = b.pick(names.slice(0, -1)); if (dice(seed, base, size, 'clothes').int(1, names.length) === 1) name = names.at(-1);
   }
   name ||= names ? b.pick(names) : kind[0].toUpperCase() + kind.slice(1);
-  const [, , , , low = 1, high = 1] = SIZES[kind][size], levels = b.int(low, high);
+  const [, , , , low = 1, high = 1] = SIZES[kind][size], levels = floors ?? b.int(low, high);
+  if (floors !== undefined && (kind !== 'dungeon' || !Number.isInteger(floors) || floors < 1 || floors > 5))
+    throw Error('Choose 1 to 5 dungeon floors');
+  const maxRooms = { small: 7, medium: 12, large: 22 }[size];
+  if (rooms !== undefined && (kind !== 'dungeon' || !Number.isInteger(rooms) || rooms < 5 || rooms > maxRooms))
+    throw Error(`Choose 5 to ${maxRooms} built rooms for a ${size} dungeon`);
   level = Math.max(0, Math.min(levels - 1, Math.trunc(+level) || 0));
   for (let attempt = 0; attempt < 200; attempt++) {
     // o.b gives the same answers on every floor (building size, stairs); the rest differ per floor.
-    const o = { ...dice(seed, kind, base, size, level, attempt), b: dice(seed, kind, base, size, 'building', attempt >> 4), kind, era: base, mainstreet: era === 'mainstreet', size, name: trade(era, name), level, levels };
+    const o = { ...dice(seed, kind, base, size, level, attempt), b: dice(seed, kind, base, size, 'building', attempt >> 4), kind, rooms, era: base, mainstreet: era === 'mainstreet', size, name: trade(era, name), level, levels };
     if (kind === 'military' && !names.includes(o.name)) o.name = 'Command HQ'; // custom labels use the HQ layout
     const p = (byName(LAYOUTS, o) || LAYOUTS[kind])(o);
     if (!p || !p.start || faults(p, o).length) continue;
@@ -1662,6 +1667,9 @@ function doorFrame(map, x, y) {
   return { kind: out ? 'out' : bars ? 'bars' : 'plain', axis: wide ? 'x' : 'y' };
 }
 
-const api = { interior, sees, doorFrame, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, ARTS, drawnEra, period, trade, DIRS };
-if (node) module.exports = Object.assign(api, require('./navigation.js')(api, G)); else window.indoors = api;
+const api = { interior, dice, sees, doorFrame, litFrom, PIECES, NAMES, KINDS, ERAS: ERA_LIST, SIZES: SIZE_LIST, ARTS, drawnEra, period, trade, DIRS };
+if (node) {
+  Object.assign(api, require('./navigation.js')(api, G));
+  module.exports = Object.assign(api, require('./files.js')(api, G, require('./looks.js')));
+} else window.indoors = api;
 })();

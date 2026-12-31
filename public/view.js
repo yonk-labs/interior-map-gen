@@ -222,7 +222,13 @@ const surfaces = new Map(), pending = new WeakMap();
 let plain = false; // medium and low quality: colour textures only
 let comic, coming, inked = false; // comic.js, loaded when first asked for, and whether this level is drawn: comic, cel or toon
 let print = null; // the noir style, over any art
-const drawing = () => coming ||= import('./comic.js').then(m => comic = m.default(world), e => { coming = null; throw e; });
+async function drawing() {
+  const request = coming ||= import('./comic.js');
+  try {
+    const module = await request;
+    if (request === coming) comic ||= module.default(world);
+  } catch (e) { if (request === coming) coming = null; throw e; }
+}
 function lampLit(material) {
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'attribute vec3 litSoft, litLamp, litFrom; varying vec3 vSoft, vLamp, vFrom;\n' + shader.vertexShader
@@ -264,7 +270,7 @@ function getSurface(name) {
     lampLit(made);
     // Every build using this material waits for the same files, even on a cache hit.
     pending.set(made, Promise.all(files).catch(error => {
-      surfaces.delete(id);
+      if (surfaces.get(id) === made) surfaces.delete(id);
       for (const t of [made.map, made.normalMap, made.aoMap, made.emissiveMap]) t?.dispose();
       made.dispose();
       throw error;
@@ -440,6 +446,7 @@ function bars(map, L, base, upper, x, y) {
 // One door leaf, hinged at 0 and reaching to x = 0.88.
 function leaf(B, L, map, kind) {
   const h = DOOR - 0.08, w = 0.88;
+  if (kind === 'secret') return B.box(...L.wall, w / 2, 0, 0, 1, DOOR, 0.3);
   if (kind === 'bars') {
     const wood = map.era === 'japan', beam = map.era === 'future', m = wood ? ['timber', '#7a5038'] : ['paint', '#4c5054'];
     for (const y of [0.03, 0.95, h - 0.07]) B.box(...m, w / 2, y, 0, w, 0.08, 0.07);
@@ -461,9 +468,10 @@ let doors = [], shown;
 // Doors swing open as you come close, away from you.
 function swing(at) {
   const { THREE } = world, pose = new THREE.Object3D(), walking = !!at;
+  for (const o of owned?.children || []) if (o.userData.event) o.visible = !o.userData.event.used;
   for (const { meshes, list } of doors) {
     list.forEach((d, i) => {
-      const cx = d.x + 0.5, cz = d.y + 0.5, open = !walking || d.shut || at.y > 1 ? 0 : Math.max(0, Math.min(1, (1.75 - Math.hypot(at.x - cx, at.z - cz)) / 0.8));
+      const cx = d.x + 0.5, cz = d.y + 0.5, open = !walking || d.shut || d.gate && !d.gate.used || at.y > 1 ? 0 : Math.max(0, Math.min(1, (1.75 - Math.hypot(at.x - cx, at.z - cz)) / 0.8));
       const side = !walking ? 1 : d.wide ? (at.z > cz ? 1 : -1) : (at.x > cx ? -1 : 1);
       pose.position.set(d.wide ? d.x + 0.06 : cx, 0, d.wide ? cz : d.y + 0.06);
       pose.rotation.y = (d.wide ? 0 : -Math.PI / 2) + side * open * 1.5;
@@ -556,17 +564,23 @@ function lay(THREE, list = [], light, quality) {
 async function show(el, map, own) {
   const turn = ++latest;
   await prepare(el);
+  if (turn !== latest) return;
+  remember();
   const art = own?.art || map.art, drawn = indoors.ARTS.indexOf(art) > 0; // anything but realistic
   if (drawn || print) await drawing();
+  if (turn !== latest) return;
   if (drawn) await comic.load(art);
+  if (turn !== latest) return;
   const { THREE, scene } = world, L = { ...looks.look(map.kind, map.era, map), ...own }, light = lighting(THREE, map, L), quality = ['low', 'medium'].includes(L.quality) ? L.quality : 'high', wanted = new Map(), modelled = new Map();
   const against = p => { const a = p.turn * Math.PI / 2; return map.tiles[Math.floor(p.y + p.h / 2 - Math.cos(a) * 0.8)]?.[Math.floor(p.x + p.w / 2 - Math.sin(a) * 0.8)] === T.WALL; }; // its back to a wall
   if (!drawn && map.era !== 'mainstreet') for (const p of map.props) { const m = pieces.model(p.piece, map.era, map.name, map.kind); if (m) { modelled.set(p, m[0]); wanted.set(m[0], [...(wanted.get(m[0]) || []), { ...p, model: m }]); } }
   L.quality = quality;
   if (drawn) for (const k of ['wall', 'ceil']) if (L[k][0] === 'corrugated') L[k] = ['metal', L[k][1]]; // the drawn corrugated tile is floor plate
   await world.quality(quality); // the town's own switch: model folder, sharpness, shared textures
+  if (turn !== latest) return;
   for (const name of wanted.keys()) PROPS[name] ||= [1, 0.7];
   await Promise.all([...wanted.keys()].map(world.load));
+  if (turn !== latest) return;
   // An indoor square is half a town square, so textures cover twice as many squares.
   const outdoors = { ...SCALE }, group = new THREE.Group(), leaves = [];
   const finish = (B, name) => Object.assign(B.build(), { name });
@@ -621,12 +635,33 @@ async function show(el, map, own) {
     }
     group.add(...[[base, 'base'], [upper, 'upper'], ...(map.deck ? [[deck, 'deck']] : [])].map(([B, name]) => { const g = bake(THREE, finish(B, name), light), things = lay(THREE, B.goods, light, quality); if (things.length) g.add(...things); return g; }), finish(cap, 'cap'));
 
+    // Keep each pickup and pressure plate separate so it can disappear without rebuilding.
+    for (const event of map.events || []) {
+      if (event.used || !['key', 'trap', 'lock'].includes(event.type)) continue;
+      const B = builder(THREE, surface), x = event.x + .5, z = event.y + .5;
+      if (event.type === 'trap') {
+        B.box('paint', '#493736', x, .01, z, .78, .04, .78);
+        for (const dx of [-.26, 0, .26]) B.box('glow', '#f95b37', x + dx, .05, z, .06, .01, .53);
+      } else if (event.type === 'key') {
+        B.shape('glow', '#ffd343', shapes.ring[0], x - .18, .62, z, .27, .27, .27);
+        B.box('glow', '#ffd343', x + .13, .59, z, .4, .06, .07);
+        for (const dx of [.15, .28]) B.box('glow', '#ffd343', x + dx, .5, z, .05, .1, .07);
+      } else {
+        const wide = indoors.doorFrame(map, event.x, event.y).axis === 'x';
+        B.box('glow', '#ff8536', x, .85, z, wide ? .32 : .13, .22, wide ? .13 : .32);
+      }
+      const marker = bake(THREE, finish(B, event.type), light);
+      marker.userData.event = event;
+      group.add(marker);
+    }
+
     // Door leaves, one shape per kind.
     const kinds = {};
     map.tiles.forEach((row, y) => row.forEach((v, x) => {
       if (v !== T.DOOR) return;
       const { kind, axis } = indoors.doorFrame(map, x, y);
-      (kinds[kind] ||= []).push({ x, y, wide: axis === 'x', shut: kind === 'out' });
+      const gate = map.events?.find(e => e.x === x && e.y === y && ['lock', 'secret'].includes(e.type));
+      (kinds[gate?.type === 'secret' ? 'secret' : kind] ||= []).push({ x, y, gate, wide: axis === 'x', shut: kind === 'out' });
     }));
     for (const [kind, list] of Object.entries(kinds)) {
       const B = builder(THREE, surface);
@@ -676,7 +711,9 @@ async function show(el, map, own) {
   }
   if (turn !== latest) return discard(); // a newer interior was asked for meanwhile
 
-  if (world.group) { scene.remove(world.group); world.group.traverse(o => { if (o.isMesh) o.geometry.dispose(); o.dispose?.(); }); }
+  if (world.group) scene.remove(world.group);
+  owned?.traverse(o => { if (o.isMesh) o.geometry.dispose(); o.dispose?.(); });
+  owned = group;
   doors = leaves;
   world.group = group;
   scene.add(group);
@@ -731,7 +768,7 @@ function exposure(light, map, L) {
 async function noir(style) {
   print = style || null;
   if (!shown || (!print && !comic)) return;
-  await drawing(); comic.print(print, shown.print); world.draw();
+  await drawing(); if (comic && shown) { comic.print(print, shown.print); world.draw(); }
 }
 
 // Overhead cutaway (no `at`), or inside with the ceiling on.
@@ -744,5 +781,54 @@ function stage(at) {
   world.draw();
 }
 
-Object.assign(window.indoors, { show, stage, swing, noir });
+// Save the host's scene once, across any number of interior floor changes.
+let host, owned;
+function remember() {
+  if (host) return;
+  const { scene, sun, hemi, camera, controls, renderer, size, group, comic } = world;
+  host = { group, size, comic, background: scene.background, environment: scene.environment,
+    intensity: scene.environmentIntensity, fog: scene.fog.clone(), sun: sun.intensity, hemi: hemi.intensity,
+    cast: sun.castShadow, shadows: renderer.shadowMap.enabled, shadowSize: sun.shadow.mapSize.clone(),
+    ratio: renderer.getPixelRatio(), camera: camera.clone(), target: controls.target.clone(),
+    enabled: controls.enabled, max: controls.maxDistance };
+}
+
+function dispose() {
+  latest++;
+  print = null;
+  indoors.stopWalk?.();
+  if (owned) {
+    indoors.clearMarkers?.();
+    owned.removeFromParent();
+    owned.traverse(o => { if (o.isMesh) o.geometry.dispose(); o.dispose?.(); });
+  }
+  comic?.dispose();
+  comic = coming = shown = owned = null;
+  doors = [];
+  for (const [name, m] of surfaces) {
+    if (Object.hasOwn(stock, m.name) || name.startsWith('sign:')) {
+      for (const t of new Set([m.map, m.normalMap, m.aoMap, m.emissiveMap])) t?.dispose();
+    }
+    m.dispose();
+  }
+  surfaces.clear();
+  if (!host) return;
+  const { scene, sun, hemi, camera, controls, renderer } = world;
+  const h = host;
+  host = null;
+  world.group = h.group; world.size = h.size; world.comic = h.comic;
+  if (h.group) scene.add(h.group);
+  scene.background = h.background; scene.environment = h.environment;
+  scene.environmentIntensity = h.intensity;
+  scene.fog.color.copy(h.fog.color); scene.fog.near = h.fog.near; scene.fog.far = h.fog.far;
+  sun.intensity = h.sun; hemi.intensity = h.hemi; sun.castShadow = h.cast;
+  renderer.shadowMap.enabled = h.shadows; sun.shadow.mapSize.copy(h.shadowSize);
+  renderer.setPixelRatio(h.ratio);
+  camera.copy(h.camera, false); controls.target.copy(h.target);
+  controls.enabled = h.enabled; controls.maxDistance = h.max;
+  controls.update();
+  world.draw();
+}
+
+Object.assign(window.indoors, { show, stage, swing, noir, dispose, LIGHTS });
 })();

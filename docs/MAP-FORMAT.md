@@ -2,7 +2,7 @@
 
 What `indoors.interior()` returns and **Export JSON** saves: one floor of one place, as plain data. It is the town's map format (`houses/docs/MAP-FORMAT.md`) with rooms, furniture, exits and player starts added.
 
-**On this page:** [Fields](#fields) · [Navigation](#navigation-and-all-floor-exports) · [Tiles](#tiles) · [Exits and stairs](#exits-and-stairs) · [Catwalks](#catwalks) · [Player starts](#player-starts) · [Rooms and spots](#rooms-and-spots) · [Furniture](#furniture) · [What is always true](#what-is-always-true) · [Hex games](#hex-games)
+**On this page:** [Fields](#fields) · [Navigation](#navigation-and-all-floor-exports) · [Import and events](#import-and-event-state) · [Tiles](#tiles) · [Exits and stairs](#exits-and-stairs) · [Catwalks](#catwalks) · [Player starts](#player-starts) · [Rooms and spots](#rooms-and-spots) · [Furniture](#furniture) · [What is always true](#what-is-always-true) · [Hex games](#hex-games)
 
 ```json
 {
@@ -63,6 +63,23 @@ Call `indoors.navigation(map)` to derive that same data from a single generated 
 | `spots` | Both layers' markers with `up`, `room` and supporting `prop` IDs where applicable. Route to `target`, the marker's square or the nearest usable approach to its furniture. An enclosed chair or chest can have a null target |
 
 Coordinates are `[x, y]` on the floor and `[x, y, true]` on a catwalk. Distances count moves from player 1, including one move per steel flight. A missing destination or distance is `null`. A room can have multiple nodes, and travel through unnamed passages counts too. Use [pathfinding](DEVELOPERS.md#routes-and-interactions) for exact movement costs between arbitrary squares.
+
+## Import and event state
+
+`readGame` accepts exported JSON text or an equivalent object. It returns `{ single, floors }` with fresh navigation. Treat this as an in-memory result. To save all floors use the original version 1 envelope with the updated `floors`. An imported single floor keeps its original `level` number.
+
+Validation checks dimensions (3–192 squares on each axis), tile rows and IDs, map edges, known props and footprints, player positions, room bounds, exits, stair lanes, reachability, event positions and unique navigation IDs. The viewer limits imports to 16 MiB and 16 levels. It rebuilds navigation from map data. When editing, move a solid prop's collision tiles as well as its coordinates. A complete bundle has one entry per level, in order, sharing kind, seed, size and era. Invalid data throws before the viewer switches maps.
+
+Authored dungeons can add `secret: true` to a room and an optional `events` array to the floor. Each event has integer `x`, `y`, a `type` and optional boolean `used`. Missing or false means active. Ground tiles stay in the original dictionary.
+
+| Type | Active behaviour | After use |
+|---|---|---|
+| `key` | Pickup on entering its floor square | All locks on that floor are released |
+| `lock` | Blocks its door tile | The ordinary door is usable |
+| `secret` | Blocks a concealed door | A search from a neighbouring square opens that threshold |
+| `trap` | Fires when stepped on | Spent until the game resets the event |
+
+The navigation graph describes the layout with all gates passable. On a floor with events, door records include `closed`. A route can be unavailable even if the static graph gives a distance. Replan when an actor changes a gate.
 
 ## Tiles
 

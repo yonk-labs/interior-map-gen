@@ -2,7 +2,7 @@
 
 How to use the generator in a game, and how to change it. For the page itself, see the [guidebook](GUIDE.md).
 
-**On this page:** [Make a level](#make-a-level) · [Use what is in it](#use-what-is-in-it) · [Routes and interactions](#routes-and-interactions) · [Collision](#collision-and-outside-exits) · [Show it in 3D](#show-it-in-3d) · [All the calls](#all-the-calls) · [Catwalks](#catwalks) · [Noir](#noir) · [Add your own models](#add-your-own-models) · [Seeds and updates](#seeds-and-updates) · [Ship it offline](#ship-it-offline) · [Files](#files) · [How it works](#how-it-works) · [Tests](#tests) · [Publishing](#publishing) · [Add things](#add-things) · [Licences](#licences)
+**On this page:** [Make a level](#make-a-level) · [Use what is in it](#use-what-is-in-it) · [Routes and interactions](#routes-and-interactions) · [Authoring](#authoring-and-game-state) · [Xcart handoff](XCART-INTEGRATION.md) · [Collision](#collision-and-outside-exits) · [Show it in 3D](#show-it-in-3d) · [All the calls](#all-the-calls) · [Catwalks](#catwalks) · [Noir](#noir) · [Add your own models](#add-your-own-models) · [Seeds and updates](#seeds-and-updates) · [Ship it offline](#ship-it-offline) · [Files](#files) · [How it works](#how-it-works) · [Tests](#tests) · [Publishing](#publishing) · [Add things](#add-things) · [Licences](#licences)
 
 It is plain HTML and JavaScript with no build step. It draws with the town's own 3D code, textures and three.js: `public/houses` and `public/textures` are links into `../houses`, a copy of the [town generator](https://github.com/Yonk-labs/exterior-map-gen).
 
@@ -78,6 +78,35 @@ Use `nav.areas` to follow room connections through passages and doors. To approa
 
 Call `indoors.bundle(place)` with the same generator options you originally supplied to get all floors in one JSON-ready object. This regenerates each floor synchronously and ignores `level`. Keep random choices unspecified so the seed makes the same decisions. Allow extra time and space for large underground places. Each `floors[i]` works as a normal map and includes `navigation`.
 
+## Authoring and game state
+
+```js
+const ask = { kind: 'dungeon', era: 'modern', size: 'small', seed: 7,
+  rooms: 5, floors: 3, locks: 2, traps: 4, enemies: 9, secret: true };
+const game = indoors.bundle(ask);
+const floor = game.floors[0];
+const key = floor.events.find(e => e.type === 'key');
+const steps = indoors.path(floor, floor.players[0], [key.x, key.y]);
+// On actual arrival at the key
+const event = indoors.interact(floor, steps.at(-1));
+const trip = indoors.journey(game, [0, ...floor.players[0]], [1, ...game.floors[1].players[0]]);
+const loaded = indoors.readGame(JSON.stringify(game));
+```
+
+Use `design(ask)` to request just one authored floor and `bundle(ask)` for all of them. `interior` remains the base layout generator. It accepts the room and floor counts. Use `design` for rotation and encounters. For a building, set `entrance` to `S`, `W`, `N` or `E` on every floor. This rotates the original south-facing layout. Dungeon, cave and sewer entrances use stairs.
+
+Dungeon settings are optional. Counts apply to every floor. A dungeon has 1–5 floors and can request 5–7 built rooms on small, 5–12 on medium or 5–22 on large. Caverns are additional. Set `enemies` to 0–100 to replace ordinary enemy placements. Bosses stay. `traps` accepts 0–100, `locks` accepts 0–12 and `secret: true` conceals a room. Requests that cannot fit, including more locks than available doors, throw. All placed locks on one floor share a key reachable with the gates shut. Concealed thresholds stay optional for travel to other floors.
+
+`journey(game, from, to, { blocked })` uses tuples beginning with the floor number, then x, y and optional true for the deck. The optional blocker receives `(x, y, up, level)`. Each exit-to-stand transition costs one move. This follows the generator's linear floor connections. Missing floors, invalid endpoints and blocked trips return null. Both route calls respect the current gates. They never collect keys during a search.
+
+`closed(map, x, y)` tests ground gates. Use `interact(map, cell)` when a character enters a square. Call `interact(map, cell, true)` on a deliberate search beside a secret door. Each returns the changed event or null. Walk handles these automatically and calls `event(record)` on the host callbacks. Save the changed floor after the event. The map's optional navigation snapshot is refreshed. A separately retained snapshot must be recomputed by its owner.
+
+In the browser, add `files.js` after `looks.js` and `navigation.js` for `readGame`. Node exposes it with the generator. An invalid file throws. Store the result separately before replacing active game state. See [file contracts](MAP-FORMAT.md#import-and-event-state). The page uses `export.js` for optional scene and tabletop downloads.
+
+### Leaving a viewer
+
+Call `indoors.dispose()` before handing the shared scene back to its host, including when canceling a pending build. It removes Walk listeners and touch controls, restores the saved scene group, background, fog, light settings, camera and render function, and releases indoor geometry, textures, grid, badges and drawing targets. The town's renderer, shared materials and model cache remain available. A later `show` can reuse that viewer. Use the same renderer container. This does not destroy the town's WebGL context or create an independent second viewer.
+
 ## Collision and outside exits
 
 The browser's `walk.js` adds the same collision functions to `indoors` as Node's `require('./public/walk.js')`. Use `solid(map, x, y)` for an integer ground square. For continuous movement use `arrive(map, from)` for the starting pose, then `blocked(map, x, z, y)` for clearance at the walker's radius `R`, and `footing(map, x, z, y)` for the new foot height or `null`. In these last two calls `z` runs down the map and `y` is height.
@@ -100,6 +129,7 @@ A whole page, with walking and working stairs. Put it in `public/`, next to `ind
 <script src="interior.js"></script>
 <script src="navigation.js"></script>
 <script src="looks.js"></script>
+<script src="files.js"></script>
 <script src="grid.js"></script>
 <script src="pieces.js"></script>
 <script src="view.js"></script>
@@ -124,6 +154,12 @@ For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index
 | Call | What it does |
 |---|---|
 | `indoors.interior(options)` | Makes a level |
+| `indoors.design(options)` | Generates an authored floor with optional rotation and events |
+| `indoors.readGame(jsonOrObject)` | Validates and loads a floor or bundle, rebuilding navigation |
+| `indoors.journey(game, from, to, options)` | Routes across floors with level-prefixed coordinates |
+| `indoors.closed(map, x, y)` | Checks a ground gate |
+| `indoors.interact(map, cell, search)` | Applies a pickup, pressure plate or explicit search |
+| `indoors.dispose()` | Removes the indoor viewer and restores the host scene |
 | `indoors.path(map, from, to, { blocked })` | Finds a shortest four-way route. The options object is optional |
 | `indoors.navigation(map)` | Returns the area graph, doors, exits, stairs, props and encounter targets |
 | `indoors.bundle(options)` | Generates every floor and its navigation data |
@@ -131,7 +167,7 @@ For touch, copy the `#stick`, `#leave` and `touchwalk` styles from `public/index
 | `indoors.useExit()` | Tries the host's outside exit action in Walk |
 | `indoors.show(element, map, options)` | Builds the 3D view. Wait for it with `await`. `options.quality` is `high`, `medium` or `low`. `options.art` overrides the level's own. Set `map.surface` and `map.light` first to dress it differently |
 | `indoors.noir(style)` | Prints the 3D view in noir, or stops with `null`. Works before or after `show` and never rebuilds the level. See [Noir](#noir) |
-| `indoors.walk(map, on, element, from, { floor, leave, out })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The latest supplied callbacks apply. The same place in a new look keeps the walker where they stand |
+| `indoors.walk(map, on, element, from, { floor, leave, out, event })` | Starts or stops walking. Call it after every `show`. `from` is the floor you came from. The latest supplied callbacks apply. The same place in a new look keeps the walker where they stand |
 | `indoors.where()` | Where the walker is: `{ x, y, z, yaw }` in squares. `y` is the height of their feet: 0 on the floor |
 | `indoors.sees(map, a, b)` | Whether two people see each other. Each is `[x, y]`, or `[x, y, true]` on the catwalks. Uses the square containing each point. Returns false for off-map points or a missing deck |
 | `indoors.players(map, n)` | Shows the first `n` numbered starts in 3D; 0 hides them. Call it after `show` |
@@ -233,6 +269,8 @@ The copy is about 46 MB and loads nothing from the internet. To make it smaller,
 | `public/comic.js` | The three drawn styles: how each shades, and how it draws its lines. Also the noir print. Loaded only when one of them is asked for |
 | `public/comic/`, `cel/`, `toon/` | Each style's 22 painted tiles, and a list such as `cel.json`, which says which tile and colour each surface gets |
 | `public/navigation.js` | Pathfinding, room and door connections, interaction squares and all-floor exports |
+| `public/files.js` | JSON validation and import |
+| `public/export.js` | Browser downloads for Godot, Tiled and Universal VTT |
 | `public/walk.js` | Walking, collision, touch |
 | `public/grid.js` | Square and hex coordinates, and the numbered player starts |
 | `public/index.html`, `library.html` | The generator page and the surface library |
@@ -279,8 +317,10 @@ node test.js                 # every place, era and size, 50 seeds each
 node test.js 100 military    # all four facilities at all three sizes
 node test.js 50 factory      # every type, with its stairs climbed and its rails tried
 node test.js 5 cave          # five seeds of one place
+node tools/xcart-test.mjs    # test the generated headless ESM and compare its output
 node tools/benchmark.js > /tmp/floors.jsonl  # timed generation and a full map per line
-python3 tools/playtest.py    # plays it in a real browser (about two minutes; needs the server, Playwright and a graphics card)
+python3 tools/authoring-test.py  # import, exports, controls, events and disposal
+python3 tools/playtest.py    # plays it in a real browser (about three minutes; needs the server, Playwright and a graphics card)
 ```
 
 To check an optimization, run the benchmark before and after with the same Node version and town checkout. Save each run to a different file and use `cmp` to check for changes. The benchmark covers all sizes and floors for modern places with seeds 0 through 9. It reports generation times for large floors to standard error, excluding JSON export.
